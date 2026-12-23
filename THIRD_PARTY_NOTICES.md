@@ -20,6 +20,11 @@ document is also bundled in the companion's About page alongside full licenses.
   [Anthropic newsroom and media resources](https://www.anthropic.com/news).
   Copyright and trademark rights remain with Anthropic; the mark is outside
   ClawPal’s GPL grant. No affiliation or endorsement is claimed.
+- **Google Antigravity & Gemini logos:** `assets/logos/AntigravityLogo.png` and
+  `assets/logos/GeminiLogo.png`, used solely to identify the Antigravity and
+  Gemini integrations in this derivative build. All trademark and copyright
+  rights remain with Google LLC; these marks are outside ClawPal’s GPL grant.
+  No affiliation or endorsement is claimed.
 - **Montserrat Medium and Light:** copyright holders and Reserved Font Names are
   listed in [the SIL Open Font License](LICENSES/Montserrat-OFL.txt). Generated
   bitmap fonts derive from these fonts; original font sources are included in
@@ -80,6 +85,13 @@ on the PC under `%USERPROFILE%\.clawpal\lyrics`. ClawPal doesn't bundle, host or
 redistribute any lyrics. LRCLIB's pages state no license for the lyrics themselves; they
 remain their writers' and publishers' work. The credit "Lyrics: LRCLIB" appears in the
 display's Lyrics view, the Media settings and the companion About page.
+
+In this derivative build, an optional unauthenticated fallback may also query
+NetEase Cloud Music's public lyrics endpoints (no cookies, credentials, or
+personal data are sent or stored); lyrics remain the property of their writers
+and publishers. Per-track dynamic lyric glyph bitmaps (`CLF1`) are rasterized
+at runtime on Windows using the locally installed `Microsoft YaHei UI` system
+font and are never redistributed in this repository.
 
 ## Windows runtime and flashing
 

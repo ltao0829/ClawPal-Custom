@@ -117,7 +117,7 @@ internal static class LyricsChecks
         var cache = new LyricsCache(cacheDir);
         cache.Put(found);
         Check(cache.Get("k", at.AddDays(400))?.Synced == found.Synced, "Cache: found lyrics are kept");
-        cache.Put(new LyricsCache.Entry("miss", at, false, false, null, null));
+        cache.Put(new LyricsCache.Entry("miss", at, false, false, null, null, Version: LyricsCache.CurrentVersion));
         Check(cache.Get("miss", at.AddDays(6)) is { Found: false } && cache.Get("miss", at.AddDays(8)) is null, "Cache: a miss is remembered for a week, then asked again");
         Check(cache.Get("never", at) is null && Directory.GetFiles(cacheDir).All(f => !File.ReadAllText(f).Contains("token", StringComparison.OrdinalIgnoreCase)), "Cache: unknown songs aren't found; files hold lyrics only");
         Directory.Delete(cacheDir, true);

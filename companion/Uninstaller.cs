@@ -56,6 +56,8 @@ internal static class Uninstaller
         string? claudeProblem = null;
         try { ClaudeBridge.Uninstall(); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { claudeProblem = error.Message; }
+        try { GeminiBridge.Uninstall(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { }
         Startup.Set(false);
         try { if (File.Exists(Startup.StartMenuPath)) File.Delete(Startup.StartMenuPath); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }

@@ -14,6 +14,13 @@ static bool parse_lyrics(const cJSON *music, buddy_lyrics_sync_t *lyrics)
     if (!value || cJSON_IsNull(value)) return true;
     static const char *const states[] = { "loading", "synced", "plain", "none", "instrumental", "unsupported", "unavailable" };
     char state[32];
+    const cJSON *offset_el = cJSON_GetObjectItemCaseSensitive(value, "offset_ms");
+    int32_t offset_ms = 0;
+    if (offset_el && !cJSON_IsNull(offset_el)) {
+        if (!cJSON_IsNumber(offset_el) || offset_el->valuedouble < -5000.0 || offset_el->valuedouble > 5000.0 ||
+            (double)(int32_t)offset_el->valuedouble != offset_el->valuedouble) return false;
+        offset_ms = (int32_t)offset_el->valuedouble;
+    }
     if (!cJSON_IsObject(value) || !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(value, "state")) ||
         !buddy_json_text(value, "state", state, sizeof(state)) ||
         !buddy_json_uint32(value, "id", INT_MAX, &lyrics->id) ||
@@ -21,7 +28,9 @@ static bool parse_lyrics(const cJSON *music, buddy_lyrics_sync_t *lyrics)
         !buddy_json_uint32(value, "pos_ms", BUDDY_LYRICS_MAX_MS, &lyrics->position_ms) ||
         !buddy_json_uint32(value, "at_ms", UINT32_MAX, &lyrics->at_ms) ||
         !buddy_json_bool(value, "playing", &lyrics->playing) ||
-        !buddy_json_bool(value, "auto_open", &lyrics->auto_open)) return false;
+        !buddy_json_bool(value, "auto_open", &lyrics->auto_open) ||
+        !buddy_json_bool(value, "bilingual", &lyrics->bilingual)) return false;
+    lyrics->offset_ms = (int16_t)offset_ms;
     lyrics->status = BUDDY_LYRICS_UNAVAILABLE;
     for (unsigned i = 0; i < sizeof(states) / sizeof(states[0]); ++i)
         if (strcmp(state, states[i]) == 0) lyrics->status = (uint8_t)i;

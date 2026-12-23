@@ -26,3 +26,16 @@ bool buddy_network_music_control(const char *action, uint32_t value);
 
 /* Record the touch-screen answer to a pending confirmation. Safe from the UI task. */
 void buddy_network_confirm_result(buddy_confirm_action_t action, bool approved);
+
+/* Multi-Wi-Fi & Multi-Host actions (non-blocking, safe from LVGL callbacks). */
+bool buddy_network_switch_wifi(int slot);
+bool buddy_network_delete_wifi(int slot);
+bool buddy_network_switch_host(int slot);
+bool buddy_network_delete_host(int slot);
+bool buddy_network_open_setup_ap(char out_ssid[33], char out_pass[65]);
+void buddy_network_close_setup_ap(void);
+bool buddy_network_setup_ap_info(bool *active, char out_ssid[33], char out_pass[65]);
+bool buddy_network_setup_ap_state(bool *active, bool *starting, char out_ssid[33], char out_pass[65], char out_err[48]);
+uint8_t buddy_network_last_disconnect_reason(void);
+uint8_t buddy_network_ap_clients(void);
+void buddy_network_trigger_portal(void);

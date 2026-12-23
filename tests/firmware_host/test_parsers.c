@@ -14,7 +14,7 @@
 
 /* The parsers only need text lookups to exist; display text is not under test. */
 const char *buddy_text(buddy_text_key_t key) { (void)key; return "text"; }
-bool buddy_language_supported(const char *code) { return code && (!strcmp(code, "en") || !strcmp(code, "pl")); }
+bool buddy_language_supported(const char *code) { return code && (!strcmp(code, "en") || !strcmp(code, "pl") || !strcmp(code, "zh")); }
 
 static int passed, failed;
 static void check(bool value, const char *name)

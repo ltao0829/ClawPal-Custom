@@ -57,6 +57,9 @@ internal static class InstallerUpdateChecks
         Check(skipped is null && calls.Count == 0 && !Directory.Exists(backups), "disabled backup does not read verify or create a folder");
         string? saved = await installer.BackupIfRequested(profile, options, "021122334455");
         Check(saved is not null && calls.Count == 2 && calls[0].Contains("read_flash") && calls[1].Contains("verify_flash"), "enabled backup reads then verifies");
+        Check(calls[0].Contains("no_reset") && calls[0].Contains("--before") && calls[0].Contains("--after"), "backup keeps USB-Serial/JTAG device in bootloader across steps");
+        var retried = Installer.ReplaceBeforeNoReset(["--before", "no_reset", "--after", "no_reset", "read_flash", "0", "1024", "x.bin"]);
+        Check(retried[1] == "default_reset" && retried[3] == "no_reset", "retry fallback resets before connecting while preserving --after no_reset");
         var metadata = JsonSerializer.Deserialize<BackupRecord>(File.ReadAllText(Path.Combine(saved!, "backup.json")))!;
         Installer.CheckHash(Path.Combine(saved!, "flash.bin"), metadata.Sha256);
         Check(metadata.Bytes == profile.FlashBytes && metadata.DeviceId == "021122334455", "successful backup has valid restorable metadata");

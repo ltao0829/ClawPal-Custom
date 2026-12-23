@@ -6,9 +6,10 @@ public static class DisplayApps
 {
     public static readonly DisplayApp Home = new HomeApp(), Monitor = new MonitorApp(), Clock = new ClockApp(), Media = new MediaApp(),
         Timer = new TimerApp(), Codex = new CodexApp(), Claude = new ClaudeApp(), Weather = new WeatherApp(), Shortcuts = new ShortcutsApp(),
-        Audio = new AudioApp(), Printer = new PrinterApp(), Pins = new PinsApp();
+        Audio = new AudioApp(), Printer = new PrinterApp(), Pins = new PinsApp(),
+        Antigravity = new AntigravityApp(), Gemini = new GeminiApp();
     /* new-app.py adds apps above this line, and to the end of All. */
-    public static DisplayApp[] All => [Monitor, Clock, Media, Timer, Codex, Claude, Weather, Shortcuts, Audio, Printer, Pins];
+    public static DisplayApp[] All => [Monitor, Clock, Media, Timer, Codex, Claude, Weather, Shortcuts, Audio, Printer, Pins, Antigravity, Gemini];
     /* The display's installed plugins, as the last plugin list from it named them (PluginApp.cs).
        They are apps too, but are listed on Settings > Plugins rather than Apps. */
     private static PluginApp[] plugins = [];

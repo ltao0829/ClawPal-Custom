@@ -15,6 +15,7 @@
 #include "buddy_numeral_fonts.h"
 #include "buddy_mascot.h"
 #include "buddy_weather.h"
+#include "buddy_pet_state.h"
 #include "esp_heap_caps.h"
 #include "esp_random.h"
 #include <math.h>
@@ -46,6 +47,7 @@ static const home_quotes_t quotes[BUDDY_MASCOT_STATE_COUNT] = {
 
 static struct {
     lv_obj_t *page, *time, *date, *crab, *greeting, *wifi, *rows_end;
+    lv_obj_t *pet_badge, *break_bar, *break_text, *break_btn;
     lv_obj_t *statuses[BUDDY_APPS_MAX], *rows[BUDDY_APPS_MAX], *titles[BUDDY_APPS_MAX];
     /* Rows that draw something live (Weather's conditions) are redrawn with each refresh. */
     lv_obj_t *live_icons[4];
@@ -59,8 +61,37 @@ static struct {
     buddy_mascot_state_t activity_state;
     const char *activity_caption, *music_caption;
     uint8_t last_quotes[BUDDY_MASCOT_STATE_COUNT];
-    bool reacting, connected, wifi_ready, music_open, codex_working;
+    bool reacting, connected, wifi_ready, music_open, codex_working, break_due, break_ack;
+    uint32_t active_min;
 } home;
+
+static void set_text(lv_obj_t *obj, const char *text);
+
+static const char *pet_level_title(uint32_t lv)
+{
+    return lv >= 5 ? BT(BT_PET_LV_5) : lv == 4 ? BT(BT_PET_LV_4) : lv == 3 ? BT(BT_PET_LV_3) :
+           lv == 2 ? BT(BT_PET_LV_2) : BT(BT_PET_LV_1);
+}
+
+static void refresh_pet_badge(void)
+{
+    if (!home.pet_badge) return;
+    buddy_pet_snapshot_t snap;
+    buddy_pet_get(&snap);
+    char buf[96];
+    snprintf(buf, sizeof(buf), "Lv.%lu %s · %lum · %lu", (unsigned long)snap.level,
+             pet_level_title(snap.level), (unsigned long)snap.today_focus_min, (unsigned long)snap.taps);
+    set_text(home.pet_badge, buf);
+}
+
+static void break_rested_clicked(lv_event_t *event)
+{
+    (void)event;
+    home.break_ack = true;
+    home.break_due = false;
+    if (home.break_bar) lv_obj_add_flag(home.break_bar, LV_OBJ_FLAG_HIDDEN);
+    if (buddy_ui_env()->send) buddy_ui_env()->send("pet_rested", 0);
+}
 
 static lv_obj_t *plain(lv_obj_t *parent, int x, int y, int w, int h)
 {
@@ -123,10 +154,12 @@ static void move_crab(void *object, int32_t y) { lv_obj_set_y(object, (lv_coord_
 static void pet_crab(lv_event_t *event)
 {
     (void)event;
+    buddy_pet_record_tap();
+    refresh_pet_badge();
     home.reacting = true; home.reaction_tick = lv_tick_get(); ++home.taps;
-    const char *replies[] = { BT(BT_HEY_THAT_S_ME), BT(BT_A_LITTLE_CRAB_HELLO), BT(BT_YOU_MADE_MY_DAY) };
+    const char *replies[] = { BT(BT_HEY_THAT_S_ME), BT(BT_A_LITTLE_CRAB_HELLO), BT(BT_YOU_MADE_MY_DAY), BT(BT_PET_TAP_4), BT(BT_PET_TAP_5) };
     lv_obj_set_style_text_font(home.greeting, BOARD_DISPLAY_WIDTH<800?&buddy_language_font_20:&buddy_language_font_24, 0);
-    set_text(home.greeting, replies[(home.taps - 1) % 3]);
+    set_text(home.greeting, replies[(home.taps - 1) % 5]);
     lv_anim_del(home.crab, move_crab);
     lv_anim_t hop; lv_anim_init(&hop); lv_anim_set_var(&hop, home.crab);
     lv_anim_set_exec_cb(&hop, move_crab); lv_anim_set_values(&hop, HOME_CRAB_Y, HOME_CRAB_Y-8);
@@ -139,13 +172,19 @@ static void draw_wifi(lv_event_t *event)
 {
     lv_draw_ctx_t *ctx = lv_event_get_draw_ctx(event);
     lv_area_t bounds; lv_obj_get_coords(lv_event_get_target(event), &bounds);
-    lv_point_t centre = {bounds.x1 + 18, bounds.y1 + 26};
+    lv_point_t centre = {bounds.x2 - 20, bounds.y1 + 26};
     lv_draw_arc_dsc_t arc; lv_draw_arc_dsc_init(&arc);
     arc.color = lv_color_hex(home.wifi_ready ? HOME_ACCENT : HOME_SECONDARY); arc.width = 3; arc.rounded = 1;
-    lv_draw_arc(ctx, &arc, &centre, 20, 225, 315);
-    lv_draw_arc(ctx, &arc, &centre, 12, 225, 315);
+    lv_draw_arc(ctx, &arc, &centre, 18, 225, 315);
+    lv_draw_arc(ctx, &arc, &centre, 11, 225, 315);
     lv_draw_rect_dsc_t dot; lv_draw_rect_dsc_init(&dot); dot.bg_color = arc.color; dot.radius = LV_RADIUS_CIRCLE;
     lv_area_t point = {centre.x - 2, centre.y - 2, centre.x + 2, centre.y + 2}; lv_draw_rect(ctx, &dot, &point);
+}
+
+static void open_hosts(lv_event_t *event)
+{
+    (void)event;
+    buddy_ui_select_app(BUDDY_APP_HOSTS);
 }
 
 /* A Monday-first week justified across the given width: the first name starts on the clock's left
@@ -221,13 +260,40 @@ lv_obj_t *buddy_home_create(lv_obj_t *screen)
     home.greeting = label(home.page, home.activity_caption, 20, 400, 415, &buddy_language_font_20, HOME_INK);
     lv_obj_set_height(home.greeting, 31);
     lv_obj_set_style_text_align(home.greeting, LV_TEXT_ALIGN_CENTER, 0);
+    if (crab) {
+        home.pet_badge = label(home.page, "", 20, 152, 415, &buddy_language_font_14, HOME_SECONDARY);
+        lv_obj_set_style_text_align(home.pet_badge, LV_TEXT_ALIGN_CENTER, 0);
+        refresh_pet_badge();
+        /* Gentle hydration / stretch reminder bar (only shown when PC reports break_due). */
+        home.break_bar = plain(home.page, 20, 356, 406, 36);
+        lv_obj_set_style_bg_color(home.break_bar, lv_color_hex(BUDDY_COLOR_SURFACE), 0);
+        lv_obj_set_style_bg_opa(home.break_bar, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(home.break_bar, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
+        lv_obj_set_style_border_width(home.break_bar, 1, 0);
+        lv_obj_set_style_border_color(home.break_bar, lv_color_hex(HOME_ACCENT), 0);
+        home.break_text = label(home.break_bar, "", 12, 8, 300, &buddy_language_font_14, HOME_INK);
+        home.break_btn = plain(home.break_bar, 320, 4, 78, 28);
+        lv_obj_add_flag(home.break_btn, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_bg_color(home.break_btn, lv_color_hex(HOME_ACCENT), 0);
+        lv_obj_set_style_bg_opa(home.break_btn, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(home.break_btn, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
+        lv_obj_t *bl = label(home.break_btn, BT(BT_PET_RESTED_BTN), 0, 5, 78, &buddy_language_font_14, HOME_BG);
+        lv_obj_set_style_text_align(bl, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_add_event_cb(home.break_btn, break_rested_clicked, LV_EVENT_CLICKED, NULL);
+        lv_obj_add_flag(home.break_bar, LV_OBJ_FLAG_HIDDEN);
+    }
     lv_obj_t *seam = plain(home.page, 441, 60, 1, 358);
     lv_obj_set_style_bg_color(seam, lv_color_hex(HOME_SEAM), 0); lv_obj_set_style_bg_opa(seam, LV_OPA_COVER, 0);
     /* Square looks set the shortcuts on solid blocks, so no seam is needed between the halves. */
     if (buddy_theme.square) lv_obj_add_flag(seam, LV_OBJ_FLAG_HIDDEN);
-    /* Inside a case the Wi-Fi mark steps in from the frame. */
-    home.wifi = buddy_theme_case() ? plain(home.page, 734, 14, 38, 32) : plain(home.page, 744, 9, 38, 32);
+    /* Inside a case the Wi-Fi mark steps in from the frame; tapping opens Hosts & Wi-Fi. */
+    home.wifi = buddy_theme_case() ? plain(home.page, 686, 12, 86, 36) : plain(home.page, 696, 8, 86, 36);
+    lv_obj_add_flag(home.wifi, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_radius(home.wifi, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
+    lv_obj_set_style_bg_color(home.wifi, lv_color_hex(BUDDY_COLOR_PRESSED), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(home.wifi, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_add_event_cb(home.wifi, draw_wifi, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_event_cb(home.wifi, open_hosts, LV_EVENT_CLICKED, NULL);
     /* The smallest screen uses slimmer rows so three shortcuts fit a view. */
     const bool tiny = BOARD_DISPLAY_HEIGHT < 400, square = buddy_theme.square;
     /* Square looks set each shortcut on a solid block, its icon inset from the block's edge. */
@@ -324,8 +390,10 @@ void buddy_home_refresh(void)
         (env->connection == BUDDY_PC_OFFLINE && env->ip[0]);
     const char *time = env->time_text, *date = env->date_text;
     home.connected = connected;
-    home.codex_working = connected && stats && ((stats->codex.activity.available &&
-        !stats->codex.activity.stale && stats->codex.activity.working_count > 0) ||
+    home.codex_working = connected && stats && (
+        (stats->antigravity.present && stats->antigravity.available && !stats->antigravity.stale && stats->antigravity.working_count > 0) ||
+        (stats->gemini.present && stats->gemini.available && !stats->gemini.stale && stats->gemini.working_count > 0) ||
+        (stats->codex.activity.available && !stats->codex.activity.stale && stats->codex.activity.working_count > 0) ||
         (stats->claude.activity.available && !stats->claude.activity.stale && stats->claude.activity.working_count > 0));
     bool music_open = connected && stats && stats->music.running;
     if (home.music_open != music_open) {
@@ -333,6 +401,31 @@ void buddy_home_refresh(void)
         home.activity_tick = home.frame_tick = lv_tick_get();
         if (music_open) home.music_caption = random_caption(BUDDY_MASCOT_MUSIC);
         if (!home.reacting) show_activity_caption();
+    }
+    bool raw_break = connected && stats && stats->break_due;
+    if (!raw_break) home.break_ack = false;
+    home.break_due = raw_break && !home.break_ack;
+    home.active_min = (connected && stats) ? stats->active_minutes : 0;
+    if (home.break_bar) {
+        if (home.break_due) {
+            char bmsg[96];
+            snprintf(bmsg, sizeof(bmsg), BT(BT_PET_BREAK_REMINDER), (unsigned long)(home.active_min ? home.active_min : 60));
+            set_text(home.break_text, bmsg);
+            lv_obj_clear_flag(home.break_bar, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(home.break_bar, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    refresh_pet_badge();
+    if (!home.reacting) {
+        buddy_pet_snapshot_t snap;
+        buddy_pet_get(&snap);
+        if (snap.pomo_mode && snap.pomo_running) {
+            char tbuf[16], pmsg[64];
+            snprintf(tbuf, sizeof(tbuf), "%lu:%02lu", (unsigned long)(snap.pomo_remaining_s / 60), (unsigned long)(snap.pomo_remaining_s % 60));
+            snprintf(pmsg, sizeof(pmsg), snap.pomo_phase == BUDDY_POMO_FOCUS ? BT(BT_PET_POMO_FOCUSING) : BT(BT_PET_POMO_RESTING), tbuf);
+            set_text(home.greeting, pmsg);
+        }
     }
     if (home.wifi_ready != wifi) { home.wifi_ready = wifi; lv_obj_invalidate(home.wifi); }
     set_text(home.time, time); if (!home.week) set_text(home.date, date);
@@ -414,7 +507,13 @@ void buddy_home_tick(void)
     }
     if (!home.reacting && lv_tick_elaps(home.activity_tick) >= HOME_ACTIVITY_MS) choose_activity();
     unsigned frame = ((home.reacting ? elapsed : lv_tick_elaps(home.frame_tick)) / BUDDY_MASCOT_FRAME_MS) % BUDDY_MASCOT_FRAME_COUNT;
+    buddy_pet_snapshot_t pet_snap;
+    buddy_pet_get(&pet_snap);
     buddy_mascot_state_t state = home.reacting ? BUDDY_MASCOT_HAPPY :
+        buddy_ui_env()->pc_away ? BUDDY_MASCOT_SLEEPING :
+        home.break_due ? BUDDY_MASCOT_THINKING :
+        (pet_snap.pomo_mode && pet_snap.pomo_running) ? (pet_snap.pomo_phase == BUDDY_POMO_FOCUS ? BUDDY_MASCOT_WORKING : BUDDY_MASCOT_SLEEPING) :
+        home.codex_working ? BUDDY_MASCOT_TYPING :
         home.music_open ? BUDDY_MASCOT_MUSIC : home.activity_state;
     /* Sleeping/thinking contain bubbles above the crab. Keep every supplied
      * frame below the date and above the caption without changing its pixels. */

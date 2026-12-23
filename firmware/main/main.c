@@ -21,6 +21,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
 #include "nvs.h"
@@ -46,36 +47,46 @@ typedef struct {
 } ui_event_t;
 
 static QueueHandle_t ui_events;
+static SemaphoreHandle_t ui_send_lock;
 /* When saved settings asked for a different look; the UI is rebuilt by restarting. */
 static int64_t restart_requested_us;
 
 static void on_state(buddy_connection_state_t state, const char *ssid,
                      const char *ip, const char *detail)
 {
-    ui_event_t event = {.kind = EVENT_STATE};
+    /* Keep the multi-kilobyte ui_event_t union off buddy_connection's stack. */
+    static ui_event_t event;
+    if (ui_send_lock) xSemaphoreTake(ui_send_lock, portMAX_DELAY);
+    event.kind = EVENT_STATE;
     event.data.connection.state = state;
     strlcpy(event.data.connection.ssid, ssid ? ssid : "", sizeof(event.data.connection.ssid));
     strlcpy(event.data.connection.ip, ip ? ip : "", sizeof(event.data.connection.ip));
     strlcpy(event.data.connection.detail, detail ? detail : "", sizeof(event.data.connection.detail));
     xQueueSend(ui_events, &event, 0);
+    if (ui_send_lock) xSemaphoreGive(ui_send_lock);
 }
 
 static void on_stats(const buddy_stats_t *stats)
 {
     /* A stats event is several kilobytes; it stays off the httpd task's stack, the only caller. */
     static ui_event_t event;
+    if (ui_send_lock) xSemaphoreTake(ui_send_lock, portMAX_DELAY);
     event.kind = EVENT_STATS;
     event.data.stats = *stats;
     xQueueSend(ui_events, &event, 0);
+    if (ui_send_lock) xSemaphoreGive(ui_send_lock);
 }
 
 static void on_confirm(buddy_confirm_action_t action, const char *detail)
 {
     /* Dropped prompts are harmless: the companion repeats the request while it waits. */
-    ui_event_t event = {.kind = EVENT_CONFIRM};
+    static ui_event_t event;
+    if (ui_send_lock) xSemaphoreTake(ui_send_lock, portMAX_DELAY);
+    event.kind = EVENT_CONFIRM;
     event.data.confirm.action = action;
     strlcpy(event.data.confirm.detail, detail ? detail : "", sizeof(event.data.confirm.detail));
     xQueueSend(ui_events, &event, 0);
+    if (ui_send_lock) xSemaphoreGive(ui_send_lock);
 }
 
 /* Runs on the HTTP task during a Wi-Fi install. Progress may skip a frame rather than slow
@@ -131,7 +142,8 @@ void app_main(void)
     ESP_ERROR_CHECK(buddy_settings_init());
     buddy_language_set(buddy_settings_get().language);
     ui_events = xQueueCreate(12, sizeof(ui_event_t));
-    ESP_ERROR_CHECK(ui_events ? ESP_OK : ESP_ERR_NO_MEM);
+    ui_send_lock = xSemaphoreCreateMutex();
+    ESP_ERROR_CHECK(ui_events && ui_send_lock ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(board_init());
     char timezone[128] = "UTC0";
     nvs_handle_t settings;

@@ -99,3 +99,79 @@ static bool parse_codex(const cJSON *value, buddy_codex_t *codex)
 /* Codex and Claude Code send the same shape, each under its own key. */
 bool buddy_codex_telemetry(const cJSON *value, buddy_stats_t *stats) { return parse_codex(value, &stats->codex); }
 bool buddy_claude_telemetry(const cJSON *value, buddy_stats_t *stats) { return parse_codex(value, &stats->claude); }
+
+static bool parse_external_usage(const cJSON *parent, buddy_ext_usage_t *usage)
+{
+    memset(usage, 0, sizeof(*usage));
+    const cJSON *value = cJSON_GetObjectItemCaseSensitive(parent, "usage");
+    if (!value || cJSON_IsNull(value)) return true;
+    if (!(cJSON_IsObject(value) &&
+          cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(value, "available")) &&
+          buddy_json_bool(value, "available", &usage->available) &&
+          cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(value, "stale")) &&
+          buddy_json_bool(value, "stale", &usage->stale) &&
+          cJSON_IsString(cJSON_GetObjectItemCaseSensitive(value, "status")) &&
+          buddy_json_text(value, "status", usage->status, sizeof(usage->status)) &&
+          cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(value, "age_s")) &&
+          buddy_json_uint32(value, "age_s", 31536000, &usage->age_s))) return false;
+    if (strcmp(usage->status, "live") != 0 && strcmp(usage->status, "cached") != 0 &&
+        strcmp(usage->status, "no_limits") != 0 && strcmp(usage->status, "sign_in") != 0 &&
+        strcmp(usage->status, "cli_missing") != 0 && strcmp(usage->status, "waiting") != 0 &&
+        strcmp(usage->status, "error") != 0 && strcmp(usage->status, "unavailable") != 0) return false;
+    const cJSON *groups = cJSON_GetObjectItemCaseSensitive(value, "groups");
+    if (!cJSON_IsArray(groups)) return false;
+    int count = cJSON_GetArraySize(groups);
+    if (count < 0 || count > BUDDY_EXT_USAGE_GROUPS) return false;
+    const cJSON *group;
+    cJSON_ArrayForEach(group, groups) {
+        if (!cJSON_IsObject(group)) return false;
+        buddy_ext_usage_group_t *dst = &usage->groups[usage->group_count];
+        if (!cJSON_IsString(cJSON_GetObjectItemCaseSensitive(group, "name")) ||
+            !buddy_json_text(group, "name", dst->name, sizeof(dst->name)) ||
+            !parse_codex_window(group, "primary", &dst->primary) ||
+            !parse_codex_window(group, "secondary", &dst->secondary)) return false;
+        ++usage->group_count;
+    }
+    usage->present = true;
+    return true;
+}
+
+static bool parse_external_agent(const cJSON *value, buddy_external_agent_t *agent)
+{
+    memset(agent, 0, sizeof(*agent));
+    if (!value || cJSON_IsNull(value)) return true;
+    if (!(cJSON_IsObject(value) &&
+          cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(value, "running")) &&
+          buddy_json_bool(value, "running", &agent->running) &&
+          cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(value, "available")) &&
+          buddy_json_bool(value, "available", &agent->available) &&
+          cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(value, "stale")) &&
+          buddy_json_bool(value, "stale", &agent->stale) &&
+          cJSON_IsString(cJSON_GetObjectItemCaseSensitive(value, "status")) &&
+          buddy_json_text(value, "status", agent->status, sizeof(agent->status)) &&
+          cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(value, "age_s")) &&
+          buddy_json_uint32(value, "age_s", 31536000, &agent->age_s) &&
+          cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(value, "working_count")) &&
+          buddy_json_uint32(value, "working_count", 1000, &agent->working_count) &&
+          cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(value, "total_count")) &&
+          buddy_json_uint32(value, "total_count", 1000, &agent->total_count))) return false;
+    if (strcmp(agent->status, "local") != 0 && strcmp(agent->status, "idle") != 0 &&
+        strcmp(agent->status, "desktop") != 0 && strcmp(agent->status, "waiting") != 0 &&
+        strcmp(agent->status, "closed") != 0 && strcmp(agent->status, "partial") != 0 &&
+        strcmp(agent->status, "unavailable") != 0 && strcmp(agent->status, "error") != 0) return false;
+    const cJSON *items = cJSON_GetObjectItemCaseSensitive(value, "items");
+    if (!cJSON_IsArray(items)) return false;
+    int count = cJSON_GetArraySize(items);
+    if (count < 0 || count > (int)(sizeof(agent->items) / sizeof(agent->items[0]))) return false;
+    const cJSON *item;
+    cJSON_ArrayForEach(item, items) {
+        if (!parse_codex_task(item, &agent->items[agent->item_count])) return false;
+        ++agent->item_count;
+    }
+    if (!parse_external_usage(value, &agent->usage)) return false;
+    agent->present = true;
+    return true;
+}
+
+bool buddy_antigravity_telemetry(const cJSON *value, buddy_stats_t *stats) { return parse_external_agent(value, &stats->antigravity); }
+bool buddy_gemini_telemetry(const cJSON *value, buddy_stats_t *stats) { return parse_external_agent(value, &stats->gemini); }

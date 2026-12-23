@@ -103,9 +103,13 @@ static bool parse_auto_open(const cJSON *root, buddy_stats_t *stats)
     const cJSON *claude = cJSON_GetObjectItemCaseSensitive(value, "claude");
     const cJSON *printer = cJSON_GetObjectItemCaseSensitive(value, "printer");
     const cJSON *pins = cJSON_GetObjectItemCaseSensitive(value, "pins");
+    const cJSON *antigravity = cJSON_GetObjectItemCaseSensitive(value, "antigravity");
+    const cJSON *gemini = cJSON_GetObjectItemCaseSensitive(value, "gemini");
     if (!cJSON_IsObject(value) || !cJSON_IsBool(music) || !cJSON_IsBool(codex) || !cJSON_IsBool(claude) || (printer && !cJSON_IsBool(printer)) ||
-        (pins && !cJSON_IsBool(pins))) return false;
+        (pins && !cJSON_IsBool(pins)) || (antigravity && !cJSON_IsBool(antigravity)) || (gemini && !cJSON_IsBool(gemini))) return false;
     stats->auto_open_pins = cJSON_IsTrue(pins);
+    stats->auto_open_antigravity = cJSON_IsTrue(antigravity);
+    stats->auto_open_gemini = cJSON_IsTrue(gemini);
     stats->auto_open_music = cJSON_IsTrue(music); stats->auto_open_codex = cJSON_IsTrue(codex); stats->auto_open_claude = cJSON_IsTrue(claude);
     stats->auto_open_apps = stats->auto_open_music || stats->auto_open_codex || stats->auto_open_claude;
     stats->auto_open_printer = printer ? cJSON_IsTrue(printer) : stats->auto_open_apps;
@@ -201,6 +205,12 @@ bool buddy_telemetry_parse(const char *payload, size_t length, buddy_stats_t *st
                  cJSON_IsObject(memory) && cJSON_IsObject(network) &&
                  (!auto_open || cJSON_IsBool(auto_open)) && parse_auto_open(root, stats) &&
                  buddy_json_bool(root, "away", &stats->away) &&
+                 buddy_json_text(root, "context_app", stats->context_app, sizeof(stats->context_app)) &&
+                 buddy_json_uint32(root, "context_seq", INT_MAX, &stats->context_seq) &&
+                 buddy_json_text(root, "standby_mode", stats->standby_mode, sizeof(stats->standby_mode)) &&
+                 buddy_json_uint32(root, "standby_photo_id", INT_MAX, &stats->standby_photo_id) &&
+                 buddy_json_bool(root, "break_due", &stats->break_due) &&
+                 buddy_json_uint32(root, "active_min", 1440, &stats->active_minutes) &&
                  buddy_json_text(root, "hostname", stats->hostname, sizeof(stats->hostname)) &&
                  buddy_json_text(cpu, "name", stats->cpu_name, sizeof(stats->cpu_name)) &&
                  buddy_json_text(gpu, "name", stats->gpu_name, sizeof(stats->gpu_name)) &&

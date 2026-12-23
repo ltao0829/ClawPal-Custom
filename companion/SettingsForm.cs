@@ -518,8 +518,24 @@ internal sealed partial class SettingsForm : ClawWindow
         _ = picker.LoadAsync();
 
         var maintenance = p.Add(new ClawSection(L.Text("maintenance"), L.Text("usb_is_for_initial_installation_and_recovery_updates_work")));
+        var pairWireless = new ClawButton() { Text = "无线配对新板子" };
+        pairWireless.Click += (_, _) =>
+        {
+            using var dlg = new WirelessPairDialog();
+            if (dlg.ShowDialog(this) == DialogResult.OK && dlg.Result is { } res)
+            {
+                config.BoardId = res.BoardId;
+                config.PairValue(res.Token, res.DeviceId);
+                config.LastAddress = res.Address;
+                config.SetupComplete = true;
+                config.Save();
+                connection.SetPaused(false);
+                status.Text = "无线配对成功，正在连接...";
+                SetMoment("happy");
+            }
+        };
         var usb = new ClawButton() { Text = L.Text("usb_setup_recovery") }; usb.Click += (_, _) => OpenInstaller?.Invoke();
-        maintenance.Add(Row(0, (usb, 240)));
+        maintenance.Add(Row(0, (pairWireless, 200), (usb, 240)));
     }
     private async Task RefreshFirmware()
     {
@@ -595,7 +611,7 @@ internal sealed partial class SettingsForm : ClawWindow
         {
             draft.Validate(); shortcutDeck.Validate();
             if (preview) { deviceDirty = pcDirty = shortcutsDirty = false; pluginValues.Clear(); status.Text = L.Text("preview_only_no_settings_changed"); SetMoment("happy"); return; }
-            if (pcDirty) { Startup.Set(startup); foreach (var (_, choice) in appChoices) choice.Apply(config); appChoices.Clear(); config.SetAutoOpen(auto); config.Paused = paused; config.CompanionLanguage = pcLanguage; config.Save(); L.SetLanguage(pcLanguage); connection.SetAutoOpen(auto); connection.SetPaused(paused); pcDirty = false;
+            if (pcDirty) { Startup.Set(startup); foreach (var (_, choice) in appChoices) choice.Apply(config); appChoices.Clear(); config.SetAutoOpen(auto); config.Paused = paused; config.CompanionLanguage = pcLanguage; config.Save(); L.SetLanguage(pcLanguage); connection.SetAutoOpen(auto); connection.SetPaused(paused); connection.Refresh(); pcDirty = false;
                 if (PinShortcutChanged?.Invoke() == false) pinTaken = true; }
             if (shortcutsDirty) { config.SetShortcuts(shortcutDeck); connection.ShortcutsChanged(); shortcutsDirty = false; }
             if (deviceDirty) { config.SetDisplaySettings(draft); deviceDirty = false; }

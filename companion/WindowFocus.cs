@@ -14,17 +14,33 @@ internal static class WindowFocus
             Protocol.ClaudeApp => ClaudeUsage.ReadSessions().Where(s => !s.Ended && s.State == "waiting" && ClaudeBridge.IsAlive(s))
                 .OrderByDescending(s => s.ActivityAt).Any(s => Bring(WindowFor(s.ProcessId, s.ProcessStarted))),
             Protocol.CodexApp => Codex(),
+            Protocol.AntigravityApp => FocusAntigravity(),
+            Protocol.GeminiApp => FocusGemini(),
             _ => false,
         };
         return new(command.Id, ok, ok ? "" : "unavailable");
     }
 
-    private static bool Codex()
+    private static bool Codex() => FocusProcess("Codex") || FocusProcess("ChatGPT");
+
+    internal static bool FocusAntigravity() => FocusProcess("Antigravity");
+
+    internal static bool FocusGemini()
+    {
+        bool focusedCli = GeminiBridge.ReadSessions()
+            .Where(s => !s.Ended && GeminiBridge.IsAlive(s))
+            .OrderByDescending(s => s.State == "waiting")
+            .ThenByDescending(s => s.ActivityAt)
+            .Any(s => Bring(WindowFor(s.ProcessId, s.ProcessStarted)));
+        return focusedCli || FocusProcess("Gemini");
+    }
+
+    internal static bool FocusProcess(string processName)
     {
         Process[] processes = [];
         try
         {
-            processes = Process.GetProcessesByName("Codex");
+            processes = Process.GetProcessesByName(processName);
             using var current = Process.GetCurrentProcess();
             int session = current.SessionId;
             return processes.Where(p => p.SessionId == session).Any(p => Bring(p.MainWindowHandle));

@@ -13,7 +13,7 @@ public static class Protocol
     public const int DiscoveryPort = 42170;
     public const int MonitorPort = 42171;
     // Display app IDs that a "focus" control may name.
-    public const int CodexApp = 4, ClaudeApp = 7;
+    public const int CodexApp = 4, ClaudeApp = 7, AntigravityApp = 12, GeminiApp = 13;
     // A "shortcut" control names a Shortcuts tile as (deck revision << 5) | slot.
     public const int ShortcutSlots = 16, ShortcutMaxRev = 0xFFFF;
     public static (int Rev, int Slot) ShortcutTarget(int value) => (value >> 5, value & 31);
@@ -86,19 +86,21 @@ public static class Protocol
             // Seek (seconds), volume (percent), focus (app ID), shortcut (deck and tile), the mixer
             // actions (channel and level, or channel and mute) and pin_remove (pin ID) carry a value;
             // toggles and pin_clear never do.
-            if (valued != (action is "seek" or "volume" or "focus" or "shortcut" or "mixer_volume" or "mixer_mute" or "pin_remove")) return null;
+            if (valued != (action is "seek" or "volume" or "focus" or "shortcut" or "mixer_volume" or "mixer_mute" or "pin_remove" or "lyrics_offset" or "lyrics_bilingual")) return null;
             int value = 0;
             if (valued && (!root.GetProperty("value").TryGetInt32(out value) || value < 0 ||
                 value > (action == "volume" ? 100 : action == "shortcut" ? ShortcutValue(ShortcutMaxRev, ShortcutSlots - 1) :
                     action == "mixer_volume" ? MixerContract.VolumeValue(MixerContract.MaxId, 100) :
                     action == "mixer_mute" ? MixerContract.MuteValue(MixerContract.MaxId, true) :
-                    action == "pin_remove" ? 255 : 604800))) return null;
-            if (action == "focus" && value is not (CodexApp or ClaudeApp)) return null;
+                    action == "pin_remove" ? 255 :
+                    action == "lyrics_offset" ? 10000 :
+                    action == "lyrics_bilingual" ? 1 : 604800))) return null;
+            if (action == "focus" && value is not (CodexApp or ClaudeApp or AntigravityApp or GeminiApp)) return null;
             if (action == "shortcut" && (ShortcutTarget(value).Rev < 1 || ShortcutTarget(value).Slot >= ShortcutSlots)) return null;
             if (action == "mixer_volume" && !MixerContract.ValidVolume(value)) return null;
             // pin_remove names one pin; pin_clear removes them all.
             if (action == "pin_remove" && !PinContract.ValidRemove(value)) return null;
-            return action is "play_pause" or "next" or "previous" or "shuffle" or "repeat" or "mute" or "seek" or "volume" or "focus" or "shortcut" or "mixer_volume" or "mixer_mute" or "pin_remove" or "pin_clear" ?
+            return action is "play_pause" or "next" or "previous" or "shuffle" or "repeat" or "mute" or "seek" or "volume" or "focus" or "shortcut" or "mixer_volume" or "mixer_mute" or "pin_remove" or "pin_clear" or "lyrics_offset" or "lyrics_bilingual" or "standby_next" or "pet_rested" ?
                 new DeviceControl(id, action, value) : null;
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException) { return null; }
@@ -179,7 +181,16 @@ public sealed record PcStats(string Type, int V, long Seq, string Hostname, long
     // Which apps open themselves on the display; auto_open_apps says whether any does, for older firmware.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutoOpenChoice? AutoOpen = null,
     // Screen Pin's pins (ScreenPinContract.cs); omitted while the Pins app is off.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PinStats? Pins = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PinStats? Pins = null,
+    // Optional context auto-switch target & monotonic sequence.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ContextApp = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ContextSeq = null,
+    // Optional standby clock mode ("classic" | "art" | "photo") & current photo id.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StandbyMode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? StandbyPhotoId = null,
+    // Optional sedentary break reminder.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BreakDue = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ActiveMin = null)
 {
     /* Sections from app modules (DisplayApp.Telemetry), each under its app's key after the fields
        above. A display that doesn't know an app ignores its section. */
@@ -268,7 +279,9 @@ public sealed record MusicStats(bool Running, bool Available, string Title, stri
 // is 0 until the PC has measured the display's clock. AutoOpen asks the display to open its
 // Lyrics view by itself when a new song has lyrics; it is left out while off.
 public sealed record LyricsStats(int Id, string State, int Anchor, long PosMs, uint AtMs, bool Playing,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AutoOpen = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AutoOpen = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int OffsetMs = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Bilingual = false);
 public sealed record DeviceControl(int Id, string Action, int Value = 0);
 public sealed record MusicControlResult(int Id, bool Ok, string Error);
 
@@ -345,6 +358,7 @@ public static class MusicContract
         ("Microsoft.ZuneVideo_", "Films & TV"), ("308046B0AF4A39CB", "Firefox"), ("MSEdge", "Edge"),
         ("chrome.exe", "Chrome"), ("msedge.exe", "Edge"), ("firefox.exe", "Firefox"), ("brave.exe", "Brave"), ("opera.exe", "Opera"),
         ("vivaldi.exe", "Vivaldi"), ("TIDAL.exe", "TIDAL"), ("Deezer.exe", "Deezer"), ("Amazon Music.exe", "Amazon Music"),
+        ("cloudmusic.exe", "网易云音乐"),
         ("iTunes.exe", "iTunes"), ("vlc.exe", "VLC"), ("foobar2000.exe", "foobar2000"), ("MusicBee.exe", "MusicBee"),
         ("AIMP.exe", "AIMP"), ("Winamp.exe", "Winamp"), ("YouTube Music.exe", "YouTube Music"),
     ];

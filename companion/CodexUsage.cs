@@ -285,7 +285,7 @@ internal sealed class CodexRpc : IAsyncDisposable
     {
         if (method is not ("initialize" or "account/read" or "account/rateLimits/read" or "thread/list")) throw new InvalidOperationException("Unsupported read-only method.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stopping.Token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        timeout.CancelAfter(TimeSpan.FromSeconds(method is "initialize" or "thread/list" ? 35 : 20));
         int id = Interlocked.Increment(ref sequence);
         var completion = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
         pending[id] = completion;
@@ -295,6 +295,10 @@ internal sealed class CodexRpc : IAsyncDisposable
             await process.StandardInput.WriteLineAsync(request.AsMemory(), timeout.Token);
             await process.StandardInput.FlushAsync(timeout.Token);
             return await completion.Task.WaitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && !stopping.IsCancellationRequested)
+        {
+            throw new CodexUnavailable("timeout");
         }
         finally { pending.TryRemove(id, out _); }
     }

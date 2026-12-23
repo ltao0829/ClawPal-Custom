@@ -33,15 +33,16 @@ enum {
 };
 
 static struct {
-    lv_obj_t *page, *logo, *heading, *status, *eq, *eq_bars[3];
-    lv_obj_t *cover, *rings[2], *buddy, *meta, *title, *artist, *album;
+    lv_obj_t *page, *backdrop, *logo, *ncm_badge, *heading, *status, *eq, *eq_bars[3];
+    lv_obj_t *cover_glow, *cover, *rings[2], *buddy, *meta, *title, *artist, *album;
     lv_obj_t *progress, *elapsed, *duration, *feedback;
     lv_obj_t *buttons[MUSIC_BUTTON_COUNT], *button_labels[MUSIC_BUTTON_COUNT];
     lv_obj_t *toggle_dots[2], *repeat_one, *volume, *volume_label;
     /* The Lyrics button, offered while the PC has synced lyrics switched on. */
     lv_obj_t *lyrics_button, *lyrics_caption;
     lv_coord_t status_x, heading_w;
-    bool lyrics_offered, focus, lyrics_auto_opened;
+    bool lyrics_offered, focus, lyrics_auto_opened, immersive_lyrics;
+    int wide_mode; /* -1 unset, 0 cover-only, 1 split (Plan A), 2 immersive full-width lyrics */
     uint32_t lyrics_song; /* the song whose lyrics auto-open last decided for, or a tap did */
     bool command_pending;
     uint32_t command_tick, command_control_id;
@@ -60,8 +61,37 @@ static struct {
 static void refresh_music(void);
 static void music_lyrics_style(void);
 static void music_focus_layout(bool focus);
+static void music_apply_wide_layout(int mode);
 static void set_music_feedback(const char *message, bool error);
 static void set_spotify(bool spotify);
+
+/* Gently keep extracted album colours readable and rich on dark surfaces. */
+static uint32_t music_refine_accent(uint32_t raw)
+{
+    uint32_t r = (raw >> 16) & 0xFFU;
+    uint32_t g = (raw >> 8) & 0xFFU;
+    uint32_t b = raw & 0xFFU;
+    uint32_t luma = (r * 299U + g * 587U + b * 114U) / 1000U;
+    if (luma > 210U) {
+        r = (r * 82U) / 100U;
+        g = (g * 82U) / 100U;
+        b = (b * 82U) / 100U;
+    } else if (luma < 75U && (r + g + b) > 0U) {
+        r = LV_MIN(255U, (r * 130U) / 100U + 16U);
+        g = LV_MIN(255U, (g * 130U) / 100U + 16U);
+        b = LV_MIN(255U, (b * 130U) / 100U + 16U);
+    }
+    return (r << 16) | (g << 8) | b;
+}
+
+static bool music_is_netease(const char *source)
+{
+    if (!source || !source[0]) return false;
+    return strstr(source, "cloudmusic") != NULL ||
+           strstr(source, "NetEase") != NULL ||
+           strstr(source, "Netease") != NULL ||
+           strstr(source, "\xE7\xBD\x91\xE6\x98\x93\xE4\xBA\x91") != NULL;
+}
 
 
 /* Whether Spotify offers a control right now, ignoring any command in flight. */
@@ -122,21 +152,37 @@ static void music_send(unsigned control, uint32_t value)
     }
 }
 
-/* The cover, play button and meters take the album's color when the PC sends one. */
-static void apply_music_accent(uint32_t accent)
+/* The ambient backdrop, cover glow and meters take the refined album color.
+ * The play button stays a crisp white circle for calm visual hierarchy. */
+static void apply_music_accent(uint32_t raw_accent)
 {
+    uint32_t accent = music_refine_accent(raw_accent);
     mu.accent = accent;
     lv_color_t ink = kit_color(accent);
-    lv_obj_set_style_bg_color(mu.cover, lv_color_mix(ink, kit_color(C_BG), 118), 0);
-    lv_obj_set_style_bg_grad_color(mu.cover, lv_color_mix(ink, kit_color(C_BG), 34), 0);
+    if (mu.backdrop) {
+        lv_obj_set_style_bg_color(mu.backdrop, lv_color_mix(ink, lv_color_hex(0x0B0F18), 54), 0);
+        lv_obj_set_style_bg_grad_color(mu.backdrop, lv_color_mix(ink, lv_color_hex(0x080B12), 16), 0);
+    }
+    if (mu.cover_glow) {
+        lv_obj_set_style_bg_color(mu.cover_glow, ink, 0);
+    }
+    lv_obj_set_style_bg_color(mu.cover, lv_color_mix(ink, kit_color(0x0B0F18), 118), 0);
+    lv_obj_set_style_bg_grad_color(mu.cover, lv_color_mix(ink, kit_color(0x0B0F18), 34), 0);
     for (unsigned i = 0; i < 2; ++i) lv_obj_set_style_border_color(mu.rings[i], ink, 0);
+#if BOARD_DISPLAY_WIDTH >= 800
+    lv_obj_set_style_bg_color(mu.buttons[MUSIC_PLAY_BUTTON], lv_color_hex(0xF2F5FA), 0);
+    lv_obj_set_style_bg_color(mu.buttons[MUSIC_PLAY_BUTTON], lv_color_hex(0xC8D0DC), LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(mu.button_labels[MUSIC_PLAY_BUTTON], lv_color_hex(0x10141E), 0);
+#else
     lv_obj_set_style_bg_color(mu.buttons[MUSIC_PLAY_BUTTON], ink, 0);
     lv_obj_set_style_bg_color(mu.buttons[MUSIC_PLAY_BUTTON], lv_color_darken(ink, LV_OPA_30), LV_STATE_PRESSED);
+#endif
     lv_obj_set_style_bg_color(mu.progress, ink, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(mu.volume, ink, LV_PART_INDICATOR);
     for (unsigned i = 0; i < 3; ++i) lv_obj_set_style_bg_color(mu.eq_bars[i], ink, 0);
     for (unsigned i = 0; i < 2; ++i) lv_obj_set_style_bg_color(mu.toggle_dots[i], ink, 0);
     lv_obj_set_style_bg_color(mu.repeat_one, ink, 0);
+    buddy_lyrics_view_set_accent(accent);
     music_lyrics_style();
 }
 
@@ -156,15 +202,24 @@ static void music_layout_meta(const char *title)
     lv_coord_t artist_height = lv_font_get_line_height(lv_obj_get_style_text_font(mu.artist, 0));
     lv_coord_t album_height = lv_font_get_line_height(lv_obj_get_style_text_font(mu.album, 0));
     lv_obj_set_size(mu.title, width, title_height);
-    lv_obj_set_pos(mu.artist, 0, title_height + 8);
+    lv_obj_set_pos(mu.artist, 0, title_height + 6);
     lv_obj_set_size(mu.artist, width, artist_height);
-    lv_obj_set_pos(mu.album, 0, title_height + 12 + artist_height);
+    lv_obj_set_pos(mu.album, 0, title_height + 10 + artist_height);
     lv_obj_set_size(mu.album, width, album_height);
 }
 
-/* The equalizer sits just left of the right-aligned status text. */
+/* The equalizer sits next to the heading on wide screens, or left of the status on compact screens. */
 static void music_place_eq(void)
 {
+#if BOARD_DISPLAY_WIDTH >= 800
+    const char *heading = lv_label_get_text(mu.heading);
+    const lv_font_t *font = lv_obj_get_style_text_font(mu.heading, 0);
+    lv_coord_t box = lv_obj_get_width(mu.heading);
+    lv_coord_t width = lv_txt_get_width(heading, (uint32_t)strlen(heading), font, 0, LV_TEXT_FLAG_NONE);
+    if (width > box) width = box;
+    lv_obj_set_pos(mu.eq, lv_obj_get_x(mu.heading) + width + 12,
+                   lv_obj_get_y(mu.heading) + (lv_font_get_line_height(font) - 14) / 2);
+#else
     const char *status = lv_label_get_text(mu.status);
     const lv_font_t *font = lv_obj_get_style_text_font(mu.status, 0);
     lv_coord_t box = lv_obj_get_width(mu.status);
@@ -172,6 +227,7 @@ static void music_place_eq(void)
     if (width > box) width = box;
     lv_obj_set_pos(mu.eq, lv_obj_get_x(mu.status) + box - width - 24,
                    lv_obj_get_y(mu.status) + (lv_font_get_line_height(font) - 14) / 2);
+#endif
 }
 
 static void music_volume_text(uint32_t volume)
@@ -181,30 +237,54 @@ static void music_volume_text(uint32_t volume)
     kit_set_label(mu.volume_label, buffer);
 }
 
-/* The Lyrics button: quiet on the page, filled with the track's colour while lyrics are open. */
+/* The Lyrics button: subtle translucent pill; tinted accent border when active. */
 static void music_lyrics_style(void)
 {
     if (!mu.lyrics_button) return;
+#if BOARD_DISPLAY_WIDTH >= 800
+    bool active = mu.immersive_lyrics;
+    lv_color_t ink = kit_color(mu.accent ? mu.accent : C_ACCENT);
+    if (active) {
+        lv_obj_set_style_bg_color(mu.lyrics_button, lv_color_mix(ink, lv_color_hex(0x0B0F18), 72), 0);
+        lv_obj_set_style_bg_opa(mu.lyrics_button, LV_OPA_90, 0);
+        lv_obj_set_style_border_color(mu.lyrics_button, ink, 0);
+        lv_obj_set_style_border_opa(mu.lyrics_button, LV_OPA_90, 0);
+        lv_obj_set_style_text_color(mu.lyrics_caption, lv_color_hex(0xF5F7FA), 0);
+    } else {
+        lv_obj_set_style_bg_color(mu.lyrics_button, lv_color_hex(0x161D2B), 0);
+        lv_obj_set_style_bg_opa(mu.lyrics_button, LV_OPA_70, 0);
+        lv_obj_set_style_border_color(mu.lyrics_button, lv_color_hex(0xFFFFFF), 0);
+        lv_obj_set_style_border_opa(mu.lyrics_button, LV_OPA_20, 0);
+        lv_obj_set_style_text_color(mu.lyrics_caption, lv_color_hex(0xDCE2EE), 0);
+    }
+#else
     bool open = buddy_lyrics_view_is_open();
     lv_obj_set_style_bg_color(mu.lyrics_button, kit_color(open ? mu.accent : BUDDY_COLOR_SURFACE), 0);
     lv_obj_set_style_text_color(mu.lyrics_caption, kit_color(open ? C_BG : C_TEXT), 0);
+#endif
 }
 
-/* Lyrics take the place of the cover and the track's details. The wide screen keeps every
- * control; the smaller ones keep only the transport, so the lines have the page. */
+/* On compact screens lyrics replace the cover and details. On 800x480 wide screens
+ * the button toggles between Plan A Split View (cover + lyrics) and Immersive Full-Width Lyrics. */
 static void music_lyrics_open(bool open)
 {
+#if BOARD_DISPLAY_WIDTH >= 800
+    mu.immersive_lyrics = open;
+    int next_mode = !mu.lyrics_offered ? 0 : (mu.immersive_lyrics ? 2 : 1);
+    if (next_mode != mu.wide_mode) music_apply_wide_layout(next_mode);
+#else
     buddy_lyrics_view_set_open(open);
     kit_visible(mu.meta, !open);
     /* The smallest screen has no cover to bring back. */
     if (BOARD_DISPLAY_HEIGHT >= 400) kit_visible(mu.cover, !open);
-    bool focus = open && BOARD_DISPLAY_WIDTH < 800;
+    bool focus = open;
     if (focus != mu.focus) {
         mu.focus = focus;
         music_focus_layout(focus);
     }
+#endif
     music_lyrics_style();
-    /* The footer carries the lyrics' credit while they are open. */
+    /* The footer carries the lyrics' credit on compact screens only. */
     buddy_ui_refresh_footer();
 }
 
@@ -224,6 +304,11 @@ static uint32_t music_song_key(const buddy_music_t *music)
  * opens by itself at most once, so lyrics that come and go can't make the view flap. */
 static void music_lyrics_auto(const buddy_music_t *music)
 {
+#if BOARD_DISPLAY_WIDTH >= 800
+    /* Split View already displays live lyrics beside the cover; never jump to immersive automatically. */
+    (void)music;
+    return;
+#else
     uint32_t song = music_song_key(music);
     bool open = buddy_lyrics_view_is_open();
     const uint8_t status = music->lyrics.status;
@@ -236,6 +321,7 @@ static void music_lyrics_auto(const buddy_music_t *music)
         mu.lyrics_auto_opened = false;
         music_lyrics_open(false);
     }
+#endif
 }
 
 /* Offering lyrics makes room for the button: the status moves to its left and the heading
@@ -244,6 +330,12 @@ static void music_lyrics_offer(bool offered)
 {
     mu.lyrics_offered = offered;
     kit_visible(mu.lyrics_button, offered);
+#if BOARD_DISPLAY_WIDTH >= 800
+    int next_mode = !offered ? 0 : (mu.immersive_lyrics ? 2 : 1);
+    if (!offered) mu.immersive_lyrics = false;
+    if (next_mode != mu.wide_mode) music_apply_wide_layout(next_mode);
+    music_lyrics_style();
+#else
     lv_obj_update_layout(mu.page);
     if (offered) {
         mu.status_x = lv_obj_get_x(mu.status);
@@ -251,13 +343,14 @@ static void music_lyrics_offer(bool offered)
         lv_coord_t x = lv_obj_get_x(mu.lyrics_button) - 8 - lv_obj_get_width(mu.status);
         lv_obj_set_x(mu.status, x);
         /* The wide heading moves right when the Spotify logo appears; leave room for that. */
-        lv_coord_t room = x - lv_obj_get_x(mu.heading) - 8 - (BOARD_DISPLAY_WIDTH >= 800 ? 56 : 0);
+        lv_coord_t room = x - lv_obj_get_x(mu.heading) - 8;
         lv_obj_set_width(mu.heading, LV_MIN(mu.heading_w, LV_MAX(40, room)));
     } else {
         lv_obj_set_x(mu.status, mu.status_x);
         lv_obj_set_width(mu.heading, mu.heading_w);
         if (buddy_lyrics_view_is_open()) music_lyrics_open(false);
     }
+#endif
 }
 
 static void music_lyrics_clicked(lv_event_t *event)
@@ -266,7 +359,11 @@ static void music_lyrics_clicked(lv_event_t *event)
     if (!mu.lyrics_offered) return;
     mu.lyrics_song = music_song_key(&buddy_ui_env()->stats->music);
     mu.lyrics_auto_opened = false;
+#if BOARD_DISPLAY_WIDTH >= 800
+    music_lyrics_open(!mu.immersive_lyrics);
+#else
     music_lyrics_open(!buddy_lyrics_view_is_open());
+#endif
     refresh_music();
 }
 
@@ -275,25 +372,33 @@ static void refresh_music(void)
     if (!mu.page) return;
     const buddy_music_t *music = &buddy_ui_env()->stats->music;
     bool connected = buddy_ui_pc_fresh(), live = connected && music->running && music->available;
-    uint32_t accent = live && music->art_color ? music->art_color : C_ACCENT;
-    if (accent != mu.accent) apply_music_accent(accent);
+    uint32_t raw_accent = live && music->art_color ? music->art_color : C_ACCENT;
+    uint32_t refined = music_refine_accent(raw_accent);
+    if (refined != mu.accent) apply_music_accent(raw_accent);
     /* Lyrics are offered only while the PC has them switched on and a track is live. */
     bool offered = live && music->lyrics.present && mu.lyrics_button;
     if (offered != mu.lyrics_offered) music_lyrics_offer(offered);
     if (offered) buddy_lyrics_view_update(&music->lyrics, music->title, music->artist);
     if (offered && music->lyrics.auto_open) music_lyrics_auto(music);
-    /* Any Windows player can fill this page; only Spotify gets its logo. */
+    /* Spotify and NetEase Cloud Music each wear their own badge; other players show text only. */
     bool spotify = strcmp(music->source, "Spotify") == 0;
+    bool netease = !spotify && music_is_netease(music->source);
     set_spotify(live && spotify);
-    kit_set_label(mu.heading, live && music->source[0] ? music->source : BT(BT_MUSIC));
-    if (BOARD_DISPLAY_WIDTH >= 800) {
-        kit_visible(mu.logo, live && spotify);
-        lv_obj_set_x(mu.heading, live && spotify ? 84 : 28);
-    }
+    const char *source_label = live && music->source[0] ? (netease ? "\xE7\xBD\x91\xE6\x98\x93\xE4\xBA\x91\xE9\x9F\xB3\xE4\xB9\x90" : music->source) : BT(BT_MUSIC);
+    kit_set_label(mu.heading, source_label);
+#if BOARD_DISPLAY_WIDTH >= 800
+    bool has_badge = live && (spotify || netease);
+    kit_visible(mu.logo, live && spotify);
+    kit_visible(mu.ncm_badge, live && netease);
+    lv_obj_set_x(mu.heading, has_badge ? 58 : 24);
+    int next_mode = !offered ? 0 : (mu.immersive_lyrics ? 2 : 1);
+    if (next_mode != mu.wide_mode) music_apply_wide_layout(next_mode);
+#endif
     bool cover = live && music->art_id && music->art_id == mu.art_id && mu.art_pixels;
     kit_visible(mu.art, cover);
     kit_visible(mu.buddy, !cover);
     for (unsigned i = 0; i < 2; ++i) kit_visible(mu.rings[i], !cover);
+    if (mu.cover_glow) kit_visible(mu.cover_glow, cover && !lv_obj_has_flag(mu.cover, LV_OBJ_FLAG_HIDDEN));
     if (cover) {
         lv_img_set_zoom(mu.art, (uint16_t)(lv_obj_get_width(mu.cover) * 256 / mu.art_frame.header.w));
         lv_obj_center(mu.art);
@@ -301,7 +406,18 @@ static void refresh_music(void)
     const char *status = !connected ? BT(BT_PC_OFFLINE) : !music->running ? BT(BT_NOT_RUNNING) :
                          !music->available ? BT(BT_WAITING_FOR_PLAYBACK) : music->playing ? BT(BT_PLAYING) : BT(BT_PAUSED);
     kit_set_label(mu.status, status);
-    lv_obj_set_style_text_color(mu.status, kit_color(!connected ? C_WARNING : live && music->playing ? accent : C_MUTED), 0);
+#if BOARD_DISPLAY_WIDTH >= 800
+    bool hide_status = live && music->playing;
+    kit_visible(mu.status, !hide_status);
+    lv_obj_set_style_text_color(mu.status, kit_color(!connected ? C_WARNING : C_MUTED), 0);
+    if (!hide_status) {
+        const char *htxt = lv_label_get_text(mu.heading);
+        lv_coord_t hw = lv_txt_get_width(htxt, (uint32_t)strlen(htxt), lv_obj_get_style_text_font(mu.heading, 0), 0, LV_TEXT_FLAG_NONE);
+        lv_obj_set_x(mu.status, lv_obj_get_x(mu.heading) + LV_MIN(hw, lv_obj_get_width(mu.heading)) + 14);
+    }
+#else
+    lv_obj_set_style_text_color(mu.status, kit_color(!connected ? C_WARNING : live && music->playing ? mu.accent : C_MUTED), 0);
+#endif
     kit_visible(mu.eq, live && music->playing);
     music_place_eq();
     const char *title = music->available ? (music->title[0] ? music->title : BT(BT_UNTITLED_TRACK)) :
@@ -316,7 +432,7 @@ static void refresh_music(void)
             music->running ? BT(BT_START_A_TRACK_IN_SPOTIFY) : BT(BT_YOUR_MUSIC_WILL_APPEAR_HERE_AUTOMATICALLY));
         kit_set_label(mu.album, "");
     }
-    lv_obj_set_style_text_color(mu.artist, kit_color(music->available ? C_TEXT : C_MUTED), 0);
+    lv_obj_set_style_text_color(mu.artist, kit_color(music->available ? (BOARD_DISPLAY_WIDTH >= 800 ? C_MUTED : C_TEXT) : C_MUTED), 0);
 
     char buffer[24];
     uint32_t duration = live ? music->duration_s : 0, position = music->position_s;
@@ -347,8 +463,8 @@ static void refresh_music(void)
     /* With lyrics open on a smaller screen only the transport stays beside them. */
     kit_visible(mu.buttons[MUSIC_SHUFFLE_BUTTON], live && music->can_shuffle && !mu.focus);
     kit_visible(mu.buttons[MUSIC_REPEAT_BUTTON], live && music->can_repeat && !mu.focus);
-    lv_obj_set_style_text_color(mu.button_labels[MUSIC_SHUFFLE_BUTTON], kit_color(music->shuffle ? accent : C_MUTED), 0);
-    lv_obj_set_style_text_color(mu.button_labels[MUSIC_REPEAT_BUTTON], kit_color(music->repeat ? accent : C_MUTED), 0);
+    lv_obj_set_style_text_color(mu.button_labels[MUSIC_SHUFFLE_BUTTON], kit_color(music->shuffle ? mu.accent : C_MUTED), 0);
+    lv_obj_set_style_text_color(mu.button_labels[MUSIC_REPEAT_BUTTON], kit_color(music->repeat ? mu.accent : C_MUTED), 0);
     kit_visible(mu.toggle_dots[0], music->shuffle);
     kit_visible(mu.toggle_dots[1], music->repeat != 0);
     kit_visible(mu.repeat_one, music->repeat == 1);
@@ -430,7 +546,7 @@ static lv_obj_t *icon_button(lv_obj_t *parent, const char *symbol, unsigned cont
     lv_obj_t *button = kit_box(parent, 0, 0, 48, 48);
     lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(button, 6);
-    lv_obj_set_style_radius(button, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
+    lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(button, kit_color(C_PRESSED), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_t *icon = lv_label_create(button);
@@ -448,17 +564,17 @@ static lv_obj_t *music_slider(lv_obj_t *parent, int32_t maximum)
     lv_obj_t *slider = lv_slider_create(parent);
     lv_obj_remove_style_all(slider);
     lv_slider_set_range(slider, 0, maximum);
-    lv_obj_set_style_radius(slider, buddy_theme_round(LV_RADIUS_CIRCLE), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(slider, kit_color(C_RULE), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(slider, buddy_theme_round(LV_RADIUS_CIRCLE), LV_PART_INDICATOR);
+    lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(slider, kit_color(0x283244), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(slider, LV_OPA_80, LV_PART_MAIN);
+    lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(slider, kit_color(C_ACCENT), LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_radius(slider, buddy_theme_round(LV_RADIUS_CIRCLE), LV_PART_KNOB);
-    lv_obj_set_style_bg_color(slider, kit_color(C_TEXT), LV_PART_KNOB);
+    lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, LV_PART_KNOB);
+    lv_obj_set_style_bg_color(slider, lv_color_hex(0xF5F7FA), LV_PART_KNOB);
     lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_KNOB);
-    lv_obj_set_style_pad_all(slider, 6, LV_PART_KNOB);
-    lv_obj_set_style_pad_all(slider, 8, LV_PART_KNOB | LV_STATE_PRESSED);
+    lv_obj_set_style_pad_all(slider, 5, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(slider, 7, LV_PART_KNOB | LV_STATE_PRESSED);
     /* A thin track still needs a finger-sized target, and vertical swipes still
      * scroll the compact layouts instead of being captured by the slider. */
     lv_obj_set_ext_click_area(slider, 18);
@@ -471,6 +587,10 @@ static void music_cover_layout(int x, int y, int size)
 {
     lv_obj_set_pos(mu.cover, x, y);
     lv_obj_set_size(mu.cover, size, size);
+    if (mu.cover_glow) {
+        lv_obj_set_pos(mu.cover_glow, x - 10, y - 10);
+        lv_obj_set_size(mu.cover_glow, size + 20, size + 20);
+    }
     for (unsigned i = 0; i < 2; ++i) {
         int ring = size * (i ? 60 : 84) / 100;
         lv_obj_set_size(mu.rings[i], ring, ring);
@@ -497,6 +617,15 @@ static void music_transport_layout(int cx, int cy, int play, int skip, int toggl
 
 static void music_volume_layout(int x, int cy, int width, const lv_font_t *font)
 {
+#if BOARD_DISPLAY_WIDTH >= 800
+    lv_obj_set_pos(mu.buttons[MUSIC_MUTE_BUTTON], x, cy - 17);
+    lv_obj_set_size(mu.buttons[MUSIC_MUTE_BUTTON], 34, 34);
+    lv_obj_set_style_text_font(mu.button_labels[MUSIC_MUTE_BUTTON], font, 0);
+    lv_obj_set_pos(mu.volume, x + 40, cy - 6);
+    lv_obj_set_size(mu.volume, width - 40 - 48, 12);
+    lv_obj_set_pos(mu.volume_label, x + width - 42, cy - 9);
+    lv_obj_set_size(mu.volume_label, 42, 20);
+#else
     lv_obj_set_pos(mu.buttons[MUSIC_MUTE_BUTTON], x, cy - 22);
     lv_obj_set_size(mu.buttons[MUSIC_MUTE_BUTTON], 44, 44);
     lv_obj_set_style_text_font(mu.button_labels[MUSIC_MUTE_BUTTON], font, 0);
@@ -504,6 +633,94 @@ static void music_volume_layout(int x, int cy, int width, const lv_font_t *font)
     lv_obj_set_size(mu.volume, width - 54 - 52, 6);
     lv_obj_set_pos(mu.volume_label, x + width - 44, cy - 9);
     lv_obj_set_size(mu.volume_label, 44, 20);
+#endif
+}
+
+/* Plan A wide-screen layout modes:
+ * 0 = cover-only (lyrics disabled / offline)
+ * 1 = split view (left cover + controls, right synchronized bilingual lyrics)
+ * 2 = immersive full-width lyrics + centered control dock */
+static void music_apply_wide_layout(int mode)
+{
+#if BOARD_DISPLAY_WIDTH >= 800
+    mu.wide_mode = mode;
+    if (mode == 1) {
+        kit_visible(mu.cover, true);
+        kit_visible(mu.meta, true);
+        kit_visible(mu.album, false);
+        music_cover_layout(74, 56, 176);
+        lv_obj_set_pos(mu.meta, 24, 242);
+        lv_obj_set_size(mu.meta, 276, 52);
+        lv_obj_set_style_text_font(mu.title, &buddy_language_font_20, 0);
+        lv_obj_set_style_text_align(mu.title, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(mu.artist, &buddy_language_font_16, 0);
+        lv_obj_set_style_text_align(mu.artist, LV_TEXT_ALIGN_CENTER, 0);
+        mu.title_lines = 1;
+        lv_obj_set_pos(mu.progress, 24, 306);
+        lv_obj_set_size(mu.progress, 276, 6);
+        lv_obj_set_pos(mu.elapsed, 24, 316);
+        lv_obj_set_size(mu.elapsed, 90, 18);
+        lv_obj_set_pos(mu.duration, 210, 316);
+        lv_obj_set_size(mu.duration, 90, 18);
+        music_transport_layout(162, 366, 54, 44, 36, 68, 118, &buddy_language_font_24, &buddy_language_font_20, &buddy_language_font_16);
+        music_volume_layout(22, 418, 278, &buddy_language_font_16);
+        lv_obj_set_pos(mu.feedback, 24, 288);
+        lv_obj_set_size(mu.feedback, 276, 18);
+        lv_obj_set_style_text_align(mu.feedback, LV_TEXT_ALIGN_CENTER, 0);
+        buddy_lyrics_view_place(324, 56, 452, 376, &buddy_language_font_24_dynamic, false);
+        buddy_lyrics_view_set_open(true);
+    } else if (mode == 2) {
+        kit_visible(mu.cover, false);
+        if (mu.cover_glow) kit_visible(mu.cover_glow, false);
+        kit_visible(mu.meta, false);
+        lv_obj_set_pos(mu.progress, 24, 340);
+        lv_obj_set_size(mu.progress, 752, 6);
+        lv_obj_set_pos(mu.elapsed, 24, 350);
+        lv_obj_set_size(mu.elapsed, 90, 18);
+        lv_obj_set_pos(mu.duration, 686, 350);
+        lv_obj_set_size(mu.duration, 90, 18);
+        music_transport_layout(400, 398, 56, 44, 38, 72, 132, &buddy_language_font_24, &buddy_language_font_20, &buddy_language_font_16);
+        music_volume_layout(24, 398, 208, &buddy_language_font_16);
+        lv_obj_set_pos(mu.feedback, 24, 324);
+        lv_obj_set_size(mu.feedback, 752, 18);
+        lv_obj_set_style_text_align(mu.feedback, LV_TEXT_ALIGN_CENTER, 0);
+        buddy_lyrics_view_place(24, 56, 752, 272, &buddy_language_font_24_dynamic, true);
+        buddy_lyrics_view_set_open(true);
+    } else {
+        buddy_lyrics_view_set_open(false);
+        kit_visible(mu.cover, true);
+        kit_visible(mu.meta, true);
+        kit_visible(mu.album, true);
+        music_cover_layout(44, 76, 224);
+        lv_obj_set_pos(mu.meta, 296, 96);
+        lv_obj_set_size(mu.meta, 476, 130);
+        lv_obj_set_style_text_font(mu.title, &buddy_language_font_24_dynamic, 0);
+        lv_obj_set_style_text_align(mu.title, LV_TEXT_ALIGN_LEFT, 0);
+        lv_obj_set_style_text_font(mu.artist, &buddy_language_font_20, 0);
+        lv_obj_set_style_text_align(mu.artist, LV_TEXT_ALIGN_LEFT, 0);
+        mu.title_lines = 2;
+        lv_obj_set_pos(mu.progress, 296, 266);
+        lv_obj_set_size(mu.progress, 476, 6);
+        lv_obj_set_pos(mu.elapsed, 296, 278);
+        lv_obj_set_size(mu.elapsed, 120, 18);
+        lv_obj_set_pos(mu.duration, 652, 278);
+        lv_obj_set_size(mu.duration, 120, 18);
+        music_transport_layout(534, 356, 62, 48, 40, 84, 156, &buddy_language_font_24, &buddy_language_font_20, &buddy_language_font_16);
+        music_volume_layout(36, 356, 236, &buddy_language_font_16);
+        lv_obj_set_pos(mu.feedback, 296, 234);
+        lv_obj_set_size(mu.feedback, 476, 18);
+        lv_obj_set_style_text_align(mu.feedback, LV_TEXT_ALIGN_LEFT, 0);
+    }
+    const buddy_music_t *music = &buddy_ui_env()->stats->music;
+    bool cover = buddy_ui_pc_fresh() && music->running && music->available && music->art_id && music->art_id == mu.art_id && mu.art_pixels;
+    if (mu.cover_glow) kit_visible(mu.cover_glow, cover && mode != 2);
+    if (cover && mode != 2) {
+        lv_img_set_zoom(mu.art, (uint16_t)(lv_obj_get_width(mu.cover) * 256 / mu.art_frame.header.w));
+        lv_obj_center(mu.art);
+    }
+#else
+    (void)mode;
+#endif
 }
 
 /* The Lyrics button sits at the header's right end; the status moves aside for it when shown. */
@@ -520,47 +737,82 @@ static void create_music_lyrics(void)
 {
     mu.lyrics_button = kit_box(mu.page, 0, 0, 10, 10);
     lv_obj_add_flag(mu.lyrics_button, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_ext_click_area(mu.lyrics_button, 6);
-    lv_obj_set_style_radius(mu.lyrics_button, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
+    lv_obj_set_ext_click_area(mu.lyrics_button, 8);
+    lv_obj_set_style_radius(mu.lyrics_button, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_width(mu.lyrics_button, BOARD_DISPLAY_WIDTH >= 800 ? 1 : 0, 0);
     lv_obj_set_style_bg_opa(mu.lyrics_button, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(mu.lyrics_button, kit_color(C_PRESSED), LV_STATE_PRESSED);
-    mu.lyrics_caption = kit_text(mu.lyrics_button, BT(BT_LYRICS), 0, 0, 10, &buddy_language_font_16, C_TEXT);
+    mu.lyrics_caption = kit_text(mu.lyrics_button, BT(BT_LYRICS), 0, 0, 10, &buddy_language_font_14, C_TEXT);
     lv_obj_set_style_text_align(mu.lyrics_caption, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(mu.lyrics_caption, LV_LABEL_LONG_DOT);
     lv_obj_clear_flag(mu.lyrics_caption, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(mu.lyrics_button, music_lyrics_clicked, LV_EVENT_CLICKED, NULL);
     buddy_lyrics_view_create(mu.page);
-    music_lyrics_layout(668, 22, 104, 40, &buddy_language_font_16);
-    /* Lyrics span the width above the timeline; the credit sits between its two times. */
-    buddy_lyrics_view_place(28, 96, 744, 190, &buddy_language_font_32, true);
+    music_lyrics_layout(692, 11, 84, 30, &buddy_language_font_14);
+    buddy_lyrics_view_place(324, 56, 452, 376, &buddy_language_font_24_dynamic, false);
     music_lyrics_style();
 }
 
 static void create_music_page(lv_obj_t *screen)
 {
+    mu.wide_mode = -1;
     mu.page = kit_box(screen, 0, 0, 800, 440);
+#if BOARD_DISPLAY_WIDTH >= 800
+    /* Ambient vertical gradient backdrop driven by the album's dominant hue. */
+    mu.backdrop = kit_box(mu.page, 0, 0, 800, 440);
+    lv_obj_set_style_bg_opa(mu.backdrop, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_grad_dir(mu.backdrop, LV_GRAD_DIR_VER, 0);
+    lv_obj_clear_flag(mu.backdrop, LV_OBJ_FLAG_CLICKABLE);
+#endif
     mu.logo = lv_img_create(mu.page);
     lv_img_set_src(mu.logo, &buddy_logo_spotify);
-    lv_img_set_zoom(mu.logo, 192);
-    lv_obj_set_pos(mu.logo, 21, 14);
+    lv_img_set_zoom(mu.logo, BOARD_DISPLAY_WIDTH >= 800 ? 128 : 192);
+    lv_obj_set_pos(mu.logo, BOARD_DISPLAY_WIDTH >= 800 ? 24 : 21, BOARD_DISPLAY_WIDTH >= 800 ? 13 : 14);
     lv_obj_clear_flag(mu.logo, LV_OBJ_FLAG_CLICKABLE);
-    mu.heading = kit_text(mu.page, BT(BT_MUSIC), 84, 25, 380, &buddy_language_font_24, C_TEXT);
-    mu.status = kit_text(mu.page, BT(BT_WAITING_FOR_PC), 508, 29, 264, &buddy_language_font_16, C_MUTED);
-    lv_obj_set_style_text_align(mu.status, LV_TEXT_ALIGN_RIGHT, 0);
+    if (BOARD_DISPLAY_WIDTH >= 800) {
+        lv_img_set_pivot(mu.logo, 0, 0);
+        mu.ncm_badge = kit_box(mu.page, 24, 14, 26, 26);
+        lv_obj_set_style_radius(mu.ncm_badge, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(mu.ncm_badge, lv_color_hex(0xE60026), 0);
+        lv_obj_set_style_bg_opa(mu.ncm_badge, LV_OPA_COVER, 0);
+        lv_obj_add_flag(mu.ncm_badge, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_t *ncm_note = lv_label_create(mu.ncm_badge);
+        lv_label_set_text(ncm_note, LV_SYMBOL_AUDIO);
+        lv_obj_set_style_text_font(ncm_note, &buddy_language_font_14, 0);
+        lv_obj_set_style_text_color(ncm_note, lv_color_hex(0xFFFFFF), 0);
+        lv_obj_center(ncm_note);
+    }
+    mu.heading = kit_text(mu.page, BT(BT_MUSIC), BOARD_DISPLAY_WIDTH >= 800 ? 58 : 84, BOARD_DISPLAY_WIDTH >= 800 ? 16 : 25, 320,
+                          BOARD_DISPLAY_WIDTH >= 800 ? &buddy_language_font_16 : &buddy_language_font_24, C_TEXT);
+    mu.status = kit_text(mu.page, BT(BT_WAITING_FOR_PC), BOARD_DISPLAY_WIDTH >= 800 ? 200 : 508, BOARD_DISPLAY_WIDTH >= 800 ? 17 : 29,
+                         BOARD_DISPLAY_WIDTH >= 800 ? 200 : 264, &buddy_language_font_14, C_MUTED);
+    lv_obj_set_style_text_align(mu.status, BOARD_DISPLAY_WIDTH >= 800 ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT, 0);
     mu.eq = kit_box(mu.page, 0, 0, 18, 14);
     for (unsigned i = 0; i < 3; ++i) {
         mu.eq_bars[i] = kit_box(mu.eq, (int)i * 7, 8, 4, 6);
         lv_obj_set_style_bg_opa(mu.eq_bars[i], LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(mu.eq_bars[i], buddy_theme_round(2), 0);
+        lv_obj_set_style_radius(mu.eq_bars[i], LV_RADIUS_CIRCLE, 0);
     }
+#if BOARD_DISPLAY_WIDTH < 800
     kit_rule(mu.page, 28, 84, 744, 1);
+#else
+    /* Soft glow plate sitting directly behind the album artwork. */
+    mu.cover_glow = kit_box(mu.page, 34, 66, 244, 244);
+    lv_obj_set_style_radius(mu.cover_glow, 24, 0);
+    lv_obj_set_style_bg_opa(mu.cover_glow, LV_OPA_20, 0);
+    lv_obj_add_flag(mu.cover_glow, LV_OBJ_FLAG_HIDDEN);
+#endif
 
-    /* Cover: a tinted record sleeve for the dancing crab. */
+    /* Cover: a rounded, lightly framed sleeve for the artwork or dancing crab. */
     mu.cover = kit_box(mu.page, 0, 0, 200, 200);
-    lv_obj_set_style_radius(mu.cover, buddy_theme_round(18), 0);
+    lv_obj_set_style_radius(mu.cover, BOARD_DISPLAY_WIDTH >= 800 ? 14 : buddy_theme_round(18), 0);
     lv_obj_set_style_bg_opa(mu.cover, LV_OPA_COVER, 0);
-    /* Square looks are flat: the sleeve is one colour. */
     lv_obj_set_style_bg_grad_dir(mu.cover, buddy_theme.square ? LV_GRAD_DIR_NONE : LV_GRAD_DIR_VER, 0);
+#if BOARD_DISPLAY_WIDTH >= 800
+    lv_obj_set_style_border_width(mu.cover, 1, 0);
+    lv_obj_set_style_border_color(mu.cover, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_style_border_opa(mu.cover, LV_OPA_20, 0);
+#endif
     for (unsigned i = 0; i < 2; ++i) {
         mu.rings[i] = kit_box(mu.cover, 0, 0, 10, 10);
         lv_obj_set_style_radius(mu.rings[i], LV_RADIUS_CIRCLE, 0);
@@ -579,48 +831,57 @@ static void create_music_page(lv_obj_t *screen)
     mu.art = lv_img_create(mu.cover);
     lv_obj_clear_flag(mu.art, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(mu.art, LV_OBJ_FLAG_HIDDEN);
-    music_cover_layout(28, 104, 228);
+    music_cover_layout(44, 76, 224);
 
-    mu.meta = kit_box(mu.page, 284, 104, 488, 150);
-    mu.title = kit_text(mu.meta, BT(BT_WAITING_FOR_YOUR_PC), 0, 0, 488, &buddy_language_font_32, C_TEXT);
-    mu.artist = kit_text(mu.meta, "", 0, 0, 488, &buddy_language_font_20, C_TEXT);
-    mu.album = kit_text(mu.meta, "", 0, 0, 488, &buddy_language_font_16, C_MUTED);
+    mu.meta = kit_box(mu.page, 296, 96, 476, 130);
+    mu.title = kit_text(mu.meta, BT(BT_WAITING_FOR_YOUR_PC), 0, 0, 476, &buddy_language_font_24_dynamic, C_TEXT);
+    mu.artist = kit_text(mu.meta, "", 0, 0, 476, &buddy_language_font_20, C_MUTED);
+    mu.album = kit_text(mu.meta, "", 0, 0, 476, &buddy_language_font_16, C_MUTED);
     mu.title_lines = 2;
 
-    /* The timeline closes level with the cover's lower edge. */
+    /* Timeline slider. */
     mu.progress = music_slider(mu.page, 1);
-    lv_obj_set_pos(mu.progress, 284, 296);
-    lv_obj_set_size(mu.progress, 488, 6);
-    mu.elapsed = kit_text(mu.page, "--:--", 284, 312, 160, &buddy_language_font_14, C_MUTED);
-    mu.duration = kit_text(mu.page, "--:--", 612, 312, 160, &buddy_language_font_14, C_MUTED);
+    lv_obj_set_pos(mu.progress, 296, 266);
+    lv_obj_set_size(mu.progress, 476, 6);
+    mu.elapsed = kit_text(mu.page, "--:--", 296, 278, 120, &buddy_language_font_14, C_MUTED);
+    mu.duration = kit_text(mu.page, "--:--", 652, 278, 120, &buddy_language_font_14, C_MUTED);
     lv_obj_set_style_text_align(mu.duration, LV_TEXT_ALIGN_RIGHT, 0);
 
     const char *symbols[] = { LV_SYMBOL_SHUFFLE, LV_SYMBOL_PREV, LV_SYMBOL_PLAY, LV_SYMBOL_NEXT, LV_SYMBOL_LOOP, LV_SYMBOL_VOLUME_MAX };
     for (unsigned i = 0; i < MUSIC_BUTTON_COUNT; ++i) mu.buttons[i] = icon_button(mu.page, symbols[i], i);
     lv_obj_set_style_bg_opa(mu.buttons[MUSIC_PLAY_BUTTON], LV_OPA_COVER, 0);
-    lv_obj_set_style_text_color(mu.button_labels[MUSIC_PLAY_BUTTON], kit_color(C_BG), 0);
+    lv_obj_set_style_text_color(mu.button_labels[MUSIC_PLAY_BUTTON], kit_color(BOARD_DISPLAY_WIDTH >= 800 ? 0x10141E : C_BG), 0);
     for (unsigned i = 0; i < 2; ++i) {
-        mu.toggle_dots[i] = kit_box(mu.buttons[i ? MUSIC_REPEAT_BUTTON : MUSIC_SHUFFLE_BUTTON], 0, 0, 6, 6);
-        lv_obj_set_style_radius(mu.toggle_dots[i], buddy_theme_round(LV_RADIUS_CIRCLE), 0);
+        mu.toggle_dots[i] = kit_box(mu.buttons[i ? MUSIC_REPEAT_BUTTON : MUSIC_SHUFFLE_BUTTON], 0, 0, 5, 5);
+        lv_obj_set_style_radius(mu.toggle_dots[i], LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_opa(mu.toggle_dots[i], LV_OPA_COVER, 0);
     }
     /* Repeat-one badge: a small filled "1" on the repeat icon's shoulder. */
-    mu.repeat_one = kit_text(mu.buttons[MUSIC_REPEAT_BUTTON], "1", 0, 0, 15, &buddy_language_font_14, C_BG);
-    lv_obj_set_size(mu.repeat_one, 15, 15);
+    mu.repeat_one = kit_text(mu.buttons[MUSIC_REPEAT_BUTTON], "1", 0, 0, 14, &buddy_language_font_14, C_BG);
+    lv_obj_set_size(mu.repeat_one, 14, 14);
     lv_obj_set_style_text_line_space(mu.repeat_one, 0, 0);
     lv_obj_set_style_text_align(mu.repeat_one, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_radius(mu.repeat_one, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
+    lv_obj_set_style_radius(mu.repeat_one, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(mu.repeat_one, LV_OPA_COVER, 0);
-    music_transport_layout(528, 372, 76, 60, 48, 104, 196, &buddy_language_font_32, &buddy_language_font_24, &buddy_language_font_20);
+    music_transport_layout(534, 356, 62, 48, 40, 84, 156, &buddy_language_font_24, &buddy_language_font_20, &buddy_language_font_16);
 
     mu.volume = music_slider(mu.page, 100);
-    mu.volume_label = kit_text(mu.page, "", 0, 0, 44, &buddy_language_font_14, C_MUTED);
+#if BOARD_DISPLAY_WIDTH >= 800
+    /* Paddock-style chunky rounded pill bar for volume on wide screens. */
+    lv_obj_set_style_pad_all(mu.volume, 0, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(mu.volume, 0, LV_PART_KNOB | LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(mu.volume, LV_OPA_TRANSP, LV_PART_KNOB);
+#endif
+    mu.volume_label = kit_text(mu.page, "", 0, 0, 42, &buddy_language_font_14, C_MUTED);
     lv_obj_set_style_text_align(mu.volume_label, LV_TEXT_ALIGN_RIGHT, 0);
-    music_volume_layout(22, 372, 240, &buddy_language_font_20);
+    music_volume_layout(36, 356, 236, &buddy_language_font_16);
 
-    /* Command feedback appears in the quiet band between the track and its timeline. */
-    mu.feedback = kit_text(mu.page, "", 284, 256, 488, &buddy_language_font_14, C_WARNING);
+    /* Command feedback band. */
+    mu.feedback = kit_text(mu.page, "", 296, 234, 476, &buddy_language_font_14, C_WARNING);
     create_music_lyrics();
+#if BOARD_DISPLAY_WIDTH >= 800
+    music_apply_wide_layout(0);
+#endif
     apply_music_accent(C_ACCENT);
     refresh_music();
 }
@@ -652,6 +913,13 @@ void buddy_ui_set_lyrics(buddy_lyrics_t *lyrics)
     if (!mu.page) { free(lyrics); return; }
     buddy_lyrics_view_set_document(lyrics);
     refresh_music();
+}
+
+void buddy_ui_set_lyrics_font(uint8_t *data, size_t size)
+{
+    if (!data) return;
+    if (!mu.page) { free(data); return; }
+    buddy_lyrics_view_set_font(data, size);
 }
 
 #if BOARD_DISPLAY_WIDTH < 800
@@ -835,16 +1103,21 @@ static bool crab_still(void)
     return env->connection != BUDDY_PC_CONNECTED || !env->stats->music.available || !env->stats->music.playing;
 }
 
-/* The lyrics' credit while they are open; it is short enough for the smallest footer. */
+/* The lyrics' credit on compact screens only; wide screens keep the footer clean. */
 static unsigned footer(char *buffer, size_t size, bool chip)
 {
     (void)chip;
+#if BOARD_DISPLAY_WIDTH >= 800
+    (void)buffer; (void)size;
+    return 0;
+#else
     if (!buddy_lyrics_view_is_open()) return 0;
     snprintf(buffer, size, "%s", BT(BT_LYRICS_CREDIT));
     return BUDDY_FOOTER_SHORT;
+#endif
 }
 
-static void sender(buddy_music_control_callback_t send) { (void)send; refresh_music(); }
+static void sender(buddy_music_control_callback_t send) { buddy_lyrics_view_set_control(send); refresh_music(); }
 
 /* Media icons wear Spotify's logo only while Spotify is the player; any other player gets the line icon. */
 static lv_obj_t *media_icons[4];

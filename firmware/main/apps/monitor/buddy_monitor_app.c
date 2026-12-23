@@ -58,6 +58,12 @@ static void music_link_clicked(lv_event_t *event)
     buddy_ui_select_app(BUDDY_APP_MUSIC);
 }
 
+static void hosts_link_clicked(lv_event_t *event)
+{
+    (void)event;
+    buddy_ui_select_app(BUDDY_APP_HOSTS);
+}
+
 static void refresh_game(void)
 {
     if (!mo.game_panel) return;
@@ -305,6 +311,11 @@ static lv_obj_t *create(lv_obj_t *screen)
     lv_obj_set_style_bg_opa(mo.dot, LV_OPA_COVER, 0);
     mo.status = kit_text(mo.monitor_header, BT(BT_JOINING_WI_FI), 598, 52, 174, &buddy_language_font_14, C_WARNING);
     lv_obj_set_style_text_align(mo.status, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_add_flag(mo.status, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(mo.status, hosts_link_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *conn_hit = kit_box(mo.monitor_header, 560, 44, 214, 36);
+    lv_obj_add_flag(conn_hit, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(conn_hit, hosts_link_clicked, LV_EVENT_CLICKED, NULL);
     kit_rule(mo.monitor_header, 28, 84, 744, 1);
 
     mo.overview = kit_box(screen, 28, 96, 744, 340);
@@ -373,6 +384,8 @@ static lv_obj_t *create(lv_obj_t *screen)
     lv_label_set_long_mode(mo.empty_body, LV_LABEL_LONG_WRAP);
     lv_obj_set_height(mo.empty_body, 123);
     mo.empty_network = kit_text(mo.empty, "", 0, 248, 736, &buddy_language_font_16, C_ACCENT);
+    lv_obj_add_flag(mo.empty_network, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(mo.empty_network, hosts_link_clicked, LV_EVENT_CLICKED, NULL);
 
     return mo.monitor_header;
 }

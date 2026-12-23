@@ -6,6 +6,7 @@
 #include "buddy_language_fonts.h"
 #include "buddy_ui_motion.h"
 #include "buddy_timer_app.h"
+#include "buddy_pet_state.h"
 #include "board.h"
 #include <stdio.h>
 #include <string.h>
@@ -23,15 +24,59 @@ static struct {
     lv_obj_t *page, *heading, *mascot, *status, *time, *ring, *end;
     lv_obj_t *buttons[2], *button_labels[2], *adjust[6], *units[3], *captions[3];
     lv_obj_t *presets[4], *preset_labels[4];
+    /* Mode toggle (Timer | Pomodoro) and Pomodoro panel. */
+    lv_obj_t *mode_bar, *mode_btns[2], *mode_labels[2];
+    lv_obj_t *pomo_panel, *pomo_phase_lbl, *pomo_dots[4], *pomo_stats_lbl;
+    lv_obj_t *pomo_presets[3], *pomo_preset_lbls[3], *pomo_skip_btn;
     /* The footer pill while another app is open. */
     lv_obj_t *link, *link_title, *link_progress;
     uint32_t remaining_ms, tick, duration_s, last_seconds;
     uint32_t celebration_tick;
     bool running, started, completed, celebrating;
     bool primary_pause, link_shown;
+    bool pomo_mode;
+    uint8_t pomo_phase, pomo_round; /* pomo_round: 1..4 */
+    uint32_t pomo_focus_m, pomo_short_m, pomo_long_m;
 } tm;
 
 static const uint32_t timer_preset_minutes[4] = { 1U, 5U, 15U, 25U };
+static const uint32_t pomo_cfg_table[3][3] = { { 25U, 5U, 15U }, { 50U, 10U, 20U }, { 15U, 3U, 10U } };
+
+static const char *pomo_phase_text(uint8_t phase)
+{
+    return phase == BUDDY_POMO_SHORT_BREAK ? BT(BT_POMO_SHORT_BREAK) :
+           phase == BUDDY_POMO_LONG_BREAK ? BT(BT_POMO_LONG_BREAK) : BT(BT_POMO_FOCUS);
+}
+
+static uint32_t pomo_phase_duration_s(uint8_t phase)
+{
+    uint32_t mins = phase == BUDDY_POMO_SHORT_BREAK ? tm.pomo_short_m :
+                    phase == BUDDY_POMO_LONG_BREAK ? tm.pomo_long_m : tm.pomo_focus_m;
+    return mins * 60U;
+}
+
+static void sync_pet_runtime(void)
+{
+    uint32_t seconds = (tm.remaining_ms + 999U) / 1000U;
+    buddy_pet_set_runtime(tm.pomo_mode, tm.running, tm.pomo_phase, tm.pomo_round, seconds);
+}
+
+static void advance_pomo_phase(bool completed_naturally)
+{
+    if (completed_naturally && tm.pomo_phase == BUDDY_POMO_FOCUS)
+        buddy_pet_record_focus(tm.pomo_focus_m);
+    if (tm.pomo_phase == BUDDY_POMO_FOCUS) {
+        tm.pomo_phase = tm.pomo_round >= 4 ? BUDDY_POMO_LONG_BREAK : BUDDY_POMO_SHORT_BREAK;
+    } else {
+        if (tm.pomo_phase == BUDDY_POMO_LONG_BREAK) tm.pomo_round = 1;
+        else if (tm.pomo_round < 4) tm.pomo_round++;
+        tm.pomo_phase = BUDDY_POMO_FOCUS;
+    }
+    tm.duration_s = pomo_phase_duration_s(tm.pomo_phase);
+    tm.remaining_ms = tm.duration_s * 1000U;
+    tm.running = false;
+    tm.started = false;
+}
 
 static uint32_t timer_duration_ms(void)
 {
@@ -87,6 +132,41 @@ static void refresh_timer(void)
         lv_obj_set_style_bg_color(tm.presets[i], kit_color(selected ? (buddy_theme.cased ? C_ACCENT : C_RULE) : BUDDY_COLOR_SURFACE), 0);
         lv_obj_set_style_text_color(tm.preset_labels[i], kit_color(selected ? (buddy_theme.cased ? BUDDY_COLOR_FRAME_INK : C_ACCENT) : C_TEXT), 0);
     }
+    /* Toggle Countdown vs Pomodoro panel visibility. */
+    for (unsigned i = 0; i < 3; ++i) {
+        kit_visible(tm.captions[i], !tm.pomo_mode);
+        kit_visible(tm.units[i], !tm.pomo_mode);
+        kit_visible(tm.adjust[i * 2], !tm.pomo_mode);
+        kit_visible(tm.adjust[i * 2 + 1], !tm.pomo_mode);
+    }
+    for (unsigned i = 0; i < 4; ++i) kit_visible(tm.presets[i], !tm.pomo_mode);
+    kit_visible(tm.pomo_panel, tm.pomo_mode);
+    if (tm.mode_btns[0] && tm.mode_btns[1]) {
+        for (unsigned i = 0; i < 2; ++i) {
+            bool active = (i == 1) == tm.pomo_mode;
+            lv_obj_set_style_bg_color(tm.mode_btns[i], kit_color(active ? C_ACCENT : BUDDY_COLOR_SURFACE), 0);
+            lv_obj_set_style_text_color(tm.mode_labels[i], kit_color(active ? C_BG : C_TEXT), 0);
+        }
+    }
+    if (tm.pomo_mode && tm.pomo_panel) {
+        kit_set_label(tm.pomo_phase_lbl, pomo_phase_text(tm.pomo_phase));
+        lv_obj_set_style_text_color(tm.pomo_phase_lbl, kit_color(tm.pomo_phase == BUDDY_POMO_FOCUS ? C_ACCENT : C_TEXT), 0);
+        for (unsigned i = 0; i < 4; ++i) {
+            bool lit = i < tm.pomo_round;
+            lv_obj_set_style_bg_color(tm.pomo_dots[i], kit_color(lit ? C_ACCENT : C_RULE), 0);
+        }
+        buddy_pet_snapshot_t snap;
+        buddy_pet_get(&snap);
+        snprintf(buffer, sizeof(buffer), BT(BT_POMO_TODAY_STATS), (unsigned)snap.today_pomos, (unsigned long)snap.today_focus_min);
+        kit_set_label(tm.pomo_stats_lbl, buffer);
+        for (unsigned i = 0; i < 3; ++i) {
+            bool sel = tm.pomo_focus_m == pomo_cfg_table[i][0];
+            lv_obj_set_style_bg_color(tm.pomo_presets[i], kit_color(sel ? C_RULE : BUDDY_COLOR_SURFACE), 0);
+            lv_obj_set_style_text_color(tm.pomo_preset_lbls[i], kit_color(sel ? C_ACCENT : C_TEXT), 0);
+        }
+        if (tm.running) kit_set_label(tm.status, pomo_phase_text(tm.pomo_phase));
+    }
+    sync_pet_runtime();
     buddy_ui_refresh_status();
     buddy_ui_refresh_footer();
 }
@@ -105,6 +185,7 @@ static void advance_timer(void)
         tm.remaining_ms = 0;
         tm.celebrating = true;
         tm.celebration_tick = now;
+        if (tm.pomo_mode) advance_pomo_phase(true);
         refresh_timer();
         buddy_ui_refresh_footer();
     } else {
@@ -172,6 +253,49 @@ static void timer_preset_clicked(lv_event_t *event)
     tm.celebrating = false;
     refresh_timer();
     buddy_ui_refresh_footer();
+}
+
+static void timer_mode_clicked(lv_event_t *event)
+{
+    bool next_pomo = lv_event_get_user_data(event) != NULL;
+    if (next_pomo == tm.pomo_mode) return;
+    tm.pomo_mode = next_pomo;
+    tm.running = false;
+    tm.started = false;
+    tm.completed = false;
+    tm.celebrating = false;
+    if (tm.pomo_mode) {
+        tm.pomo_phase = BUDDY_POMO_FOCUS;
+        tm.duration_s = pomo_phase_duration_s(tm.pomo_phase);
+    } else {
+        tm.duration_s = 5U * 60U;
+    }
+    tm.remaining_ms = timer_duration_ms();
+    tm.tick = lv_tick_get();
+    refresh_timer();
+}
+
+static void pomo_preset_clicked(lv_event_t *event)
+{
+    unsigned idx = (unsigned)(uintptr_t)lv_event_get_user_data(event);
+    if (idx >= 3 || tm.running) return;
+    tm.pomo_focus_m = pomo_cfg_table[idx][0];
+    tm.pomo_short_m = pomo_cfg_table[idx][1];
+    tm.pomo_long_m = pomo_cfg_table[idx][2];
+    tm.duration_s = pomo_phase_duration_s(tm.pomo_phase);
+    tm.remaining_ms = timer_duration_ms();
+    tm.started = false;
+    tm.completed = false;
+    refresh_timer();
+}
+
+static void pomo_skip_clicked(lv_event_t *event)
+{
+    (void)event;
+    advance_pomo_phase(false);
+    tm.completed = false;
+    tm.tick = lv_tick_get();
+    refresh_timer();
 }
 
 /* Places the countdown ring; the crab, time and end time sit inside it. */
@@ -245,7 +369,20 @@ static void timer_buttons_layout(int x, int y, int width, int height)
 static void create_timer_page(lv_obj_t *screen)
 {
     tm.page = kit_box(screen, 0, 0, 800, 440);
-    tm.heading = kit_text(tm.page, BT(BT_TIMER), 28, 26, 420, &buddy_language_font_24, C_TEXT);
+    tm.heading = kit_text(tm.page, BT(BT_TIMER), 28, 26, 240, &buddy_language_font_24, C_TEXT);
+    /* Segmented mode toggle: Countdown | Pomodoro. */
+    tm.mode_bar = kit_box(tm.page, 276, 24, 196, 36);
+    const char *mnames[2] = { BT(BT_TIMER_MODE_COUNTDOWN), BT(BT_TIMER_MODE_POMODORO) };
+    for (unsigned i = 0; i < 2; ++i) {
+        tm.mode_btns[i] = kit_box(tm.mode_bar, (int)i * 100, 0, 96, 36);
+        lv_obj_add_flag(tm.mode_btns[i], LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_radius(tm.mode_btns[i], buddy_theme_round(LV_RADIUS_CIRCLE), 0);
+        lv_obj_set_style_bg_opa(tm.mode_btns[i], LV_OPA_COVER, 0);
+        tm.mode_labels[i] = kit_text(tm.mode_btns[i], mnames[i], 0, 0, 96, &buddy_language_font_14, C_TEXT);
+        lv_obj_set_style_text_align(tm.mode_labels[i], LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_center(tm.mode_labels[i]);
+        lv_obj_add_event_cb(tm.mode_btns[i], timer_mode_clicked, LV_EVENT_CLICKED, i ? (void *)1 : NULL);
+    }
     tm.status = kit_text(tm.page, BT(BT_READY), 508, 29, 264, &buddy_language_font_16, C_ACCENT);
     lv_obj_set_style_text_align(tm.status, LV_TEXT_ALIGN_RIGHT, 0);
     kit_rule(tm.page, 28, 84, 744, 1);
@@ -308,6 +445,29 @@ static void create_timer_page(lv_obj_t *screen)
     lv_obj_set_style_bg_color(tm.buttons[0], lv_color_darken(kit_color(C_ACCENT), LV_OPA_30), LV_STATE_PRESSED);
     lv_obj_set_style_text_color(tm.button_labels[0], kit_color(C_BG), 0);
     timer_buttons_layout(380, 352, 392, 56);
+    /* Pomodoro panel occupies the stepper + preset area when toggled on. */
+    tm.pomo_panel = kit_box(tm.page, 380, 108, 392, 228);
+    tm.pomo_phase_lbl = kit_text(tm.pomo_panel, BT(BT_POMO_FOCUS), 0, 4, 240, &buddy_language_font_24, C_ACCENT);
+    lv_obj_t *skip_lbl;
+    tm.pomo_skip_btn = kit_action_button(tm.pomo_panel, BT(BT_POMO_SKIP), 284, 0, 108, 38, &skip_lbl);
+    lv_obj_set_style_radius(tm.pomo_skip_btn, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
+    lv_obj_add_event_cb(tm.pomo_skip_btn, pomo_skip_clicked, LV_EVENT_CLICKED, NULL);
+    for (unsigned i = 0; i < 4; ++i) {
+        tm.pomo_dots[i] = kit_box(tm.pomo_panel, (int)i * 28, 52, 16, 16);
+        lv_obj_set_style_radius(tm.pomo_dots[i], LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(tm.pomo_dots[i], LV_OPA_COVER, 0);
+    }
+    tm.pomo_stats_lbl = kit_text(tm.pomo_panel, "", 0, 88, 392, &buddy_language_font_16, C_MUTED);
+    static const char *const plabels[3] = { "25 / 5", "50 / 10", "15 / 3" };
+    for (unsigned i = 0; i < 3; ++i) {
+        tm.pomo_presets[i] = timer_chip(tm.pomo_panel, plabels[i], &tm.pomo_preset_lbls[i]);
+        lv_obj_set_pos(tm.pomo_presets[i], (int)i * 134, 148);
+        lv_obj_set_size(tm.pomo_presets[i], 124, 46);
+        lv_obj_set_width(tm.pomo_preset_lbls[i], 116);
+        lv_obj_align(tm.pomo_preset_lbls[i], LV_ALIGN_CENTER, 0, 0);
+        lv_obj_add_event_cb(tm.pomo_presets[i], pomo_preset_clicked, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
+    }
+    kit_visible(tm.pomo_panel, false);
     refresh_timer();
 }
 
@@ -325,6 +485,12 @@ static void tiny_timer(void){
 
 static lv_obj_t *create(lv_obj_t *screen)
 {
+    buddy_pet_init();
+    tm.pomo_focus_m = 25U;
+    tm.pomo_short_m = 5U;
+    tm.pomo_long_m = 15U;
+    tm.pomo_round = 1U;
+    tm.pomo_phase = BUDDY_POMO_FOCUS;
     tm.duration_s = 5U * 60U;
     tm.remaining_ms = timer_duration_ms();
     tm.tick = lv_tick_get();
@@ -386,11 +552,15 @@ static const char *status(char *buffer, size_t size, bool home)
 
 static bool holds_screen(void) { return tm.running; }
 
-/* The crab cheers when time is up and types while the countdown runs, even with the PC away. */
+/* The crab cheers when time is up, works during focus, naps on break, and types on countdown. */
 static buddy_mascot_state_t mascot(void)
 {
     if (tm.celebrating && lv_tick_elaps(tm.celebration_tick) < 2400)
         return BUDDY_MASCOT_HAPPY;
+    if (tm.pomo_mode && tm.running && tm.pomo_phase != BUDDY_POMO_FOCUS)
+        return BUDDY_MASCOT_SLEEPING;
+    if (tm.pomo_mode && tm.running)
+        return BUDDY_MASCOT_WORKING;
     return tm.running ? BUDDY_MASCOT_TYPING : BUDDY_MASCOT_IDLE;
 }
 
@@ -445,6 +615,7 @@ static bool chip(bool allowed)
         char time[24];
         kit_countdown_text(time, sizeof(time), (tm.remaining_ms + 999U) / 1000U);
         if (tm.completed) snprintf(buf, sizeof(buf), BT(BT_TIMER_FINISHED));
+        else if (tm.pomo_mode) snprintf(buf, sizeof(buf), "%s %s", pomo_phase_text(tm.pomo_phase), time);
         else snprintf(buf, sizeof(buf), "%s %s", tm.running ? BT(BT_TIMER) : BT(BT_PAUSED), time);
         kit_set_label(tm.link_title, buf);
         lv_obj_set_style_text_color(tm.link_title, kit_color(tm.completed ? C_WARNING :

@@ -11,6 +11,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         if(args.Contains("--claude-event")||args.Contains("--claude-statusline"))return ClaudeBridge.Receive(args.Contains("--claude-statusline"));
+        if(args.Contains("--gemini-event"))return GeminiBridge.Receive();
         try
         {
             if (Value(args,"--render-settings") is { } settingsPreview) {
@@ -89,6 +90,20 @@ internal static class Program
             }
             if (Value(args, "--codex-diagnostics") is { } codexPath) { CodexDiagnostics(codexPath).GetAwaiter().GetResult(); return 0; }
             if (Value(args, "--activity-diagnostics") is { } activityPath) { ActivityDiagnostics(activityPath).GetAwaiter().GetResult(); return 0; }
+            if (Value(args, "--antigravity-diagnostics") is { } antigravityPath) {
+                var monitor = new AntigravityMonitor();
+                var stats = monitor.Refresh();
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(antigravityPath))!);
+                File.WriteAllText(antigravityPath, JsonSerializer.Serialize(new { provider = "Antigravity read-only local SQLite metadata", db_path = monitor.DbPath, error = monitor.DiagnosticError, stats }, new JsonSerializerOptions(Protocol.Json) { WriteIndented = true }));
+                return 0;
+            }
+            if (Value(args, "--gemini-diagnostics") is { } geminiPath) {
+                var monitor = new GeminiMonitor();
+                var stats = monitor.Refresh();
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(geminiPath))!);
+                File.WriteAllText(geminiPath, JsonSerializer.Serialize(new { provider = "Gemini CLI hooks + Gemini Desktop", desktop_running = GeminiMonitor.IsDesktopRunning(), cli_hook_installed = GeminiBridge.Installed, stats }, new JsonSerializerOptions(Protocol.Json) { WriteIndented = true }));
+                return 0;
+            }
             if (Value(args, "--game-diagnostics") is { } gamePath) {
                 using var provider = new GameActivity();
                 var result = provider.DiagnoseAsync(CancellationToken.None).GetAwaiter().GetResult();
@@ -117,6 +132,7 @@ internal static class Program
             if (args.Contains("--set-startup")) Startup.Set(true);
             if (args.Contains("--remove-startup")) Startup.Set(false);
             if (args.Contains("--disconnect-claude")) { ClaudeBridge.Uninstall(); config.ClaudeLiveUsage=false; config.Save(); return 0; }
+            if (args.Contains("--disconnect-gemini")) { GeminiBridge.Uninstall(); return 0; }
             if (args.Contains("--create-start-menu")) Startup.CreateStartMenuShortcut();
             if (args.Contains("--configure-only")) return 0;
             if (Value(args, "--test-connection") is { } connectionPath) { TestConnection(config, connectionPath).GetAwaiter().GetResult(); return 0; }

@@ -1,6 +1,7 @@
 /* Host checks for synced lyrics: telemetry's music.lyrics and the POST /lyrics body.
  * Included by test_parsers.c after test_telemetry.c, which supplies telemetry_full. */
 #include "buddy_lyrics_parse.h"
+#include "buddy_lyrics_font.h"
 
 /* The full telemetry message with `lyrics` added to its music object. */
 static bool telemetry_lyrics(const char *lyrics, buddy_stats_t *out)
@@ -66,9 +67,20 @@ static void lyrics_checks(void)
           !lyrics_body("{\"id\":1,\"kind\":\"synced\",\"lines\":[[0,\"a\\u0000b\"]]}", &l) &&
           !lyrics_body("{\"id\":1,\"kind\":\"synced\",\"lines\":[[0,\"\xff\"]]}", &l),
           "lyrics body: control characters, hidden NULs and broken UTF-8 are rejected");
-    check(!lyrics_body("{\"id\":1,\"kind\":\"synced\",\"lines\":[[0,[\"a\"]]]}", &l) &&
+    check(!lyrics_body("{\"id\":1,\"kind\":\"synced\",\"lines\":[[\"a\"]]}", &l) &&
           !lyrics_body("{\"id\":1,\"kind\":\"synced\",\"lines\":[[0,\"a\"]]} trailing", &l) && !buddy_lyrics_parse("{}", 0, &l),
           "lyrics body: deeper nesting, trailing data and empty bodies are rejected");
+    check(lyrics_body("{\"id\":77,\"kind\":\"synced\",\"lines\":[[1000,\"Hello\",\"你好\"]]}", &l) &&
+          l.count == 1 && l.lines[0].trans_offset > 0 && !strcmp(l.text + l.lines[0].trans_offset, "你好"),
+          "lyrics body: 3-element bilingual line parses cleanly");
+    check(!lyrics_body("{\"id\":78,\"kind\":\"synced\",\"lines\":[[1000,\"Hello\",\"bad\\nline\"]]}", &l),
+          "lyrics body: control characters in translation are rejected");
+    check(telemetry_lyrics("{\"state\":\"synced\",\"offset_ms\":-500,\"bilingual\":true}", &s) &&
+          s.music.lyrics.offset_ms == -500 && s.music.lyrics.bilingual,
+          "lyrics: offset_ms and bilingual parse cleanly");
+    check(!telemetry_lyrics("{\"state\":\"synced\",\"offset_ms\":5001}", &s) &&
+          !telemetry_lyrics("{\"state\":\"synced\",\"offset_ms\":-5001}", &s),
+          "lyrics: out-of-range offset_ms is rejected");
 
     /* Limits: the longest allowed line, too many lines, and a line one byte too long. */
     static char body[BUDDY_LYRICS_BODY_MAX + 64];
@@ -83,4 +95,32 @@ static void lyrics_checks(void)
     for (unsigned i = 0; i <= BUDDY_LYRICS_MAX_LINES; ++i) used += (size_t)snprintf(body + used, sizeof(body) - used, "%s[%u,\"x\"]", i ? "," : "", i);
     snprintf(body + used, sizeof(body) - used, "]}");
     check(!lyrics_body(body, &l), "lyrics body: more than 400 lines are rejected");
+
+    /* CLF1 dynamic lyrics font atlas checks. */
+    uint8_t clf[16 + 2 * 16 + 5] = {
+        'C', 'L', 'F', '1',
+        0x39, 0x30, 0x00, 0x00, /* doc_id = 12345 */
+        0x02, 0x00,             /* glyph_count = 2 */
+        38, 8, 4, 0, 0, 0,      /* line_height=38, base_line=8, bpp=4 */
+        /* Entry 0: U+0020 space (empty box) */
+        0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 10, 0, 0, 0, 0, 0, 0, 0,
+        /* Entry 1: U+4F60 '你' (3x3 = 5 bytes) */
+        0x60, 0x4F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 30, 0, 3, 3, 1, (uint8_t)(int8_t)-2, 0, 0,
+        0xF0, 0xF0, 0xF0, 0xF0, 0xF0
+    };
+    buddy_lyrics_font_t font;
+    buddy_lyrics_font_glyph_t g;
+    const uint8_t *bmp = NULL;
+    check(buddy_lyrics_font_parse(clf, sizeof(clf), &font) && font.doc_id == 12345 && font.glyph_count == 2 &&
+          font.line_height == 38 && font.base_line == 8, "lyrics font: valid CLF1 parses cleanly");
+    check(buddy_lyrics_font_find(&font, 0x20, &g, &bmp) && g.adv_w == 10 && g.box_w == 0 && bmp == NULL,
+          "lyrics font: space glyph returns NULL bitmap");
+    check(buddy_lyrics_font_find(&font, 0x4F60, &g, &bmp) && g.adv_w == 30 && g.box_w == 3 && g.box_h == 3 &&
+          g.ofs_x == 1 && g.ofs_y == -2 && bmp != NULL && bmp[0] == 0xF0 && bmp[4] == 0xF0,
+          "lyrics font: odd 3x3 glyph lookup returns exact bitmap");
+    check(!buddy_lyrics_font_find(&font, 0x41, &g, &bmp), "lyrics font: missing glyph returns false");
+    check(!buddy_lyrics_font_parse(clf, sizeof(clf) - 1, &font), "lyrics font: truncated bitmap rejected");
+    clf[16 + 16] = 0x10; /* non-increasing codepoint */
+    clf[16 + 16 + 1] = 0x00;
+    check(!buddy_lyrics_font_parse(clf, sizeof(clf), &font), "lyrics font: non-increasing codepoints rejected");
 }

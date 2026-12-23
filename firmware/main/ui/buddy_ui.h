@@ -17,6 +17,9 @@ typedef enum {
     BUDDY_APP_AUDIO = 9,
     BUDDY_APP_PRINTER = 10,
     BUDDY_APP_PINS = 11,
+    BUDDY_APP_ANTIGRAVITY = 12,
+    BUDDY_APP_GEMINI = 13,
+    BUDDY_APP_HOSTS = 14,
     BUDDY_APP_COUNT
 } buddy_app_t;
 
@@ -94,6 +97,8 @@ void buddy_ui_set_album_art(uint32_t id, uint16_t size, uint8_t *pixels);
 /* Takes ownership of one song's lyrics from POST /lyrics (heap_caps_malloc); the Media page's
  * Lyrics view shows them while telemetry's music.lyrics id equals theirs. */
 void buddy_ui_set_lyrics(buddy_lyrics_t *lyrics);
+/* Takes ownership of a CLF1 glyph atlas from POST /lyrics-font (heap_caps_malloc in PSRAM). */
+void buddy_ui_set_lyrics_font(uint8_t *data, size_t size);
 
 /* A new look is applied by restarting: true when no approval or install is on screen. */
 bool buddy_ui_restart_safe(void);

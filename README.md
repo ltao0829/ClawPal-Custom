@@ -10,6 +10,19 @@
   usage, weather, a clock and a timer on a Wi-Fi touch display.
 </p>
 
+> **Derivative Notice (`ClawPal-Custom`)**
+>
+> This repository is an **unofficial, independently maintained derivative** based on **[Kaayoos/ClawPal](https://github.com/Kaayoos/clawpal)** (`v0.16.0`), originally created by **[MinimalPulse](https://minimalpulse.com/)**. It is **not** an official MinimalPulse release and implies no affiliation or endorsement.
+>
+> - **License & attribution**: Original ClawPal code, documentation, and crab artwork remain under **GNU GPLv3** with the original platform/plugin exceptions. All upstream notices are preserved in [LICENSE](LICENSE), [NOTICE](NOTICE), [AUTHORS.md](AUTHORS.md), [TRADEMARKS.md](TRADEMARKS.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and `LICENSES/`.
+> - **Key modifications in this fork**:
+>   - **CJK & localization**: Added GB2312-L1 Simplified Chinese, Japanese Kana/Kanji, and Cantonese bitmap fonts plus a `zh-CN` UI catalog.
+>   - **Antigravity & Gemini apps**: Added native Antigravity and Gemini display apps with integration logos, dual-tab overview/tasks views, Antigravity quota usage view, focus/home switching, and alert priority.
+>   - **Media UI & dynamic lyrics typography**: Redesigned the 800×480 split cover/lyrics Media UI with bilingual lyrics, quick offset controls, optional unauthenticated public NetEase Cloud Music lyrics fallback, virtual timeline tracking, and per-track dynamic `CLF1` PSRAM lyrics font atlas with a live `24 / 30 / 36 / 42 px` selector in PC Settings.
+>   - **Productivity & standby**: Added context auto-switch, standby photo/art clock, and Pomodoro pet states.
+>   - **Connectivity**: Added multi-host / multi-Wi-Fi profile slots, wireless ECDH+PIN pairing, status-bar connectivity shortcut, and a generic SRun4K campus portal client (set your gateway at build time via `-DCLAWPAL_SRUN_PORTAL_HOST="gw.your-campus.edu.cn"`).
+> - **Signing keys**: Personal firmware signing keys are never committed. `firmware/release-signing-key.sha256` retains the upstream digest; run `scripts/sign-firmware.py --init --key <your-key.pem>` when signing your own builds.
+
 <p align="center">
   <a href="https://github.com/Kaayoos/clawpal/releases/latest/download/ClawPal-Setup.exe"><img src="assets/readme/button-download.png" height="46" alt="Download for Windows"></a>
   <a href="https://makerworld.com/en/models/3546648-esp32-s3-pc-monitor-spotify-weather-desk-buddy#profileId-4057099"><img src="assets/readme/button-case.png" height="46" alt="Print the 4.3B case on MakerWorld"></a>

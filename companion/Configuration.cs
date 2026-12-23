@@ -22,8 +22,64 @@ public sealed class Configuration
     public bool SyncedLyrics { get; set; }
     // The display opens its Lyrics view by itself when a song has lyrics. Off by default.
     public bool LyricsAutoOpen { get; set; }
+    // Show Chinese translation line below original lyrics when available.
+    public bool BilingualLyrics { get; set; } = true;
+    // Active lyric line font size in pixels on the 4.3-inch display (22..44, default 30).
+    public int LyricsFontSize { get; set; } = 30;
     // Positive shows each line earlier, negative later; ±LyricsContract.MaxOffsetMs.
     public int LyricsOffsetMs { get; set; }
+    // Per-track lyrics offset overrides (keyed by LyricsContract.TrackKey).
+    public Dictionary<string, int>? TrackLyricsOffsets { get; set; }
+    // Contextual auto-switch settings.
+    public bool ContextSwitchEnabled { get; set; } = true;
+    public int ContextDebounceSeconds { get; set; } = 2;
+    public bool ContextDevEnabled { get; set; } = true;
+    public string ContextDevApp { get; set; } = "antigravity";
+    public bool ContextMeetingEnabled { get; set; } = true;
+    public string ContextMeetingApp { get; set; } = "audio";
+    public bool ContextGameEnabled { get; set; } = true;
+    public string ContextGameApp { get; set; } = "monitor";
+    public bool ContextMusicEnabled { get; set; } = true;
+    public string ContextMusicApp { get; set; } = "music";
+    // Standby clock / photo frame settings.
+    public string StandbyMode { get; set; } = "art";
+    public string PhotoFolder { get; set; } = "";
+    public int PhotoIntervalSeconds { get; set; } = 60;
+    // Desktop pet gentle hydration / break reminder (0 disables).
+    public int BreakReminderMinutes { get; set; } = 60;
+
+    public int EffectiveLyricsFontSize() => LyricsFontSize <= 0 ? 30 : Math.Clamp(LyricsFontSize, 22, 44);
+
+    public int GetLyricsOffsetMs(string trackKey)
+    {
+        if (!string.IsNullOrEmpty(trackKey) && TrackLyricsOffsets is { } map && map.TryGetValue(trackKey, out int val))
+            return Math.Clamp(val, -LyricsContract.MaxOffsetMs, LyricsContract.MaxOffsetMs);
+        return Math.Clamp(LyricsOffsetMs, -LyricsContract.MaxOffsetMs, LyricsContract.MaxOffsetMs);
+    }
+
+    public void SetLyricsOffsetMs(string trackKey, int offsetMs)
+    {
+        int clamped = Math.Clamp(offsetMs, -LyricsContract.MaxOffsetMs, LyricsContract.MaxOffsetMs);
+        lock (gate)
+        {
+            if (string.IsNullOrEmpty(trackKey))
+            {
+                LyricsOffsetMs = clamped;
+            }
+            else
+            {
+                TrackLyricsOffsets ??= new(StringComparer.Ordinal);
+                if (clamped == 0) TrackLyricsOffsets.Remove(trackKey);
+                else
+                {
+                    if (TrackLyricsOffsets.Count >= 500 && !TrackLyricsOffsets.ContainsKey(trackKey))
+                        TrackLyricsOffsets.Remove(TrackLyricsOffsets.Keys.First());
+                    TrackLyricsOffsets[trackKey] = clamped;
+                }
+            }
+            Save();
+        }
+    }
     public string City { get; set; } = "";
     public double Latitude { get; set; }
     public double Longitude { get; set; }

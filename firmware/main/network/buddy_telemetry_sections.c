@@ -14,6 +14,8 @@ bool buddy_shortcuts_telemetry(const cJSON *section, buddy_stats_t *stats);
 bool buddy_mixer_telemetry(const cJSON *section, buddy_stats_t *stats);
 bool buddy_printer_telemetry(const cJSON *section, buddy_stats_t *stats);
 bool buddy_pins_telemetry(const cJSON *section, buddy_stats_t *stats);
+bool buddy_antigravity_telemetry(const cJSON *section, buddy_stats_t *stats);
+bool buddy_gemini_telemetry(const cJSON *section, buddy_stats_t *stats);
 /* new-app.py adds parsers above this line */
 
 static const struct {
@@ -28,6 +30,8 @@ static const struct {
     { "mixer", buddy_mixer_telemetry },     /* apps/audio */
     { "printer", buddy_printer_telemetry },   /* apps/printer */
     { "pins", buddy_pins_telemetry },      /* apps/pins */
+    { "antigravity", buddy_antigravity_telemetry }, /* apps/agents */
+    { "gemini", buddy_gemini_telemetry },           /* apps/agents */
     /* new-app.py adds sections above this line */
 };
 

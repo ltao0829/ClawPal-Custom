@@ -21,20 +21,47 @@ internal sealed class MediaApp : DisplayApp
     internal override void Options(AppOptions o)
     {
         bool on = o.Value("music.lyrics", o.Config.SyncedLyrics);
+        bool biling = o.Value("music.bilingual", o.Config.BilingualLyrics);
         var timing = new ClawSlider
         {
-            Minimum = -LyricsContract.MaxOffsetMs / 10, Maximum = LyricsContract.MaxOffsetMs / 10,
-            Format = value => (value / 100.0).ToString("+0.00;-0.00;0.00", System.Globalization.CultureInfo.CurrentCulture) + " s",
+            Minimum = -LyricsContract.MaxOffsetMs / 100, Maximum = LyricsContract.MaxOffsetMs / 100,
+            Format = value => (value / 10.0).ToString("+0.0;-0.0;0.0", System.Globalization.CultureInfo.CurrentCulture) + " s",
             AccessibleName = L.Text("lyrics_timing_value"), Enabled = on,
         };
-        timing.Value = Math.Clamp(o.Value("music.lyrics_offset", o.Config.LyricsOffsetMs), -LyricsContract.MaxOffsetMs, LyricsContract.MaxOffsetMs) / 10;
-        timing.ValueChanged += (_, _) => o.Change("music.lyrics_offset", timing.Value * 10, (c, v) => c.LyricsOffsetMs = v);
+        timing.Value = Math.Clamp(o.Value("music.lyrics_offset", o.Config.LyricsOffsetMs), -LyricsContract.MaxOffsetMs, LyricsContract.MaxOffsetMs) / 100;
+        timing.ValueChanged += (_, _) => o.Change("music.lyrics_offset", timing.Value * 100, (c, v) => c.LyricsOffsetMs = v);
+        var bilingual = AppOptions.Switch(L.Text("bilingual_lyrics"), biling, value => o.Change("music.bilingual", value, (c, v) => c.BilingualLyrics = v));
+        bilingual.Enabled = on;
         var automatic = AppOptions.Switch(L.Text("lyrics_auto_open"), o.Value("music.lyrics_auto", o.Config.LyricsAutoOpen), value => o.Change("music.lyrics_auto", value, (c, v) => c.LyricsAutoOpen = v));
         automatic.Enabled = on;
-        o.Add(AppOptions.Switch(L.Text("synced_lyrics"), on, value => { timing.Enabled = automatic.Enabled = value; o.Change("music.lyrics", value, (c, v) => c.SyncedLyrics = v); }), 2);
+        int[] fontSizes = [24, 30, 36, 42];
+        int curFontSize = o.Value("music.lyrics_font_size", o.Config.EffectiveLyricsFontSize());
+        int bestIdx = 1, bestDiff = int.MaxValue;
+        for (int i = 0; i < fontSizes.Length; i++)
+        {
+            int diff = Math.Abs(fontSizes[i] - curFontSize);
+            if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+        }
+        var fontSizeBox = new ChoiceBox { Size = new Size(220, 40), Enabled = on };
+        fontSizeBox.Items.AddRange([
+            L.Text("lyrics_size_small"),
+            L.Text("lyrics_size_medium"),
+            L.Text("lyrics_size_large"),
+            L.Text("lyrics_size_xlarge"),
+        ]);
+        fontSizeBox.SelectedIndex = bestIdx;
+        fontSizeBox.SelectedIndexChanged += (_, _) =>
+        {
+            int idx = Math.Clamp(fontSizeBox.SelectedIndex, 0, fontSizes.Length - 1);
+            o.Change("music.lyrics_font_size", fontSizes[idx], (c, v) => c.LyricsFontSize = v);
+        };
+        o.Add(AppOptions.Switch(L.Text("synced_lyrics"), on, value => { timing.Enabled = automatic.Enabled = bilingual.Enabled = fontSizeBox.Enabled = value; o.Change("music.lyrics", value, (c, v) => c.SyncedLyrics = v); }), 2);
         o.Add(AppOptions.Note(L.Text("synced_lyrics_description")), 14);
+        o.Add(bilingual, 2);
+        o.Add(AppOptions.Note(L.Text("bilingual_lyrics_note")), 14);
         o.Add(automatic, 2);
         o.Add(AppOptions.Note(L.Text("lyrics_auto_open_note")), 14);
+        o.Add(AppOptions.Column(AppOptions.Caption(L.Text("lyrics_font_size")), fontSizeBox, AppOptions.Note(L.Text("lyrics_font_size_note"))), 14);
         o.Add(AppOptions.Column(AppOptions.Caption(L.Text("lyrics_timing")), timing, AppOptions.Note(L.Text("lyrics_timing_note"))));
     }
 }

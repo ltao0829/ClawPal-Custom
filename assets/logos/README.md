@@ -16,3 +16,8 @@ ClaudeLogo.png is owner-supplied Anthropic artwork for the Claude Code integrati
 Official company/media reference: https://www.anthropic.com/news.
 Its colors are preserved. Anthropic retains its logo and trademark rights;
 this credit does not assert permission to reuse the mark beyond identifying the integration.
+
+AntigravityLogo.png is extracted from the local Google Antigravity desktop client
+to identify the Antigravity integration. GeminiLogo.png is the Google Gemini
+four-point sparkle icon (from UXWing brand icon distribution) to identify the
+Gemini integration. Google LLC retains all rights to both marks.

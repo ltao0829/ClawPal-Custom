@@ -9,8 +9,10 @@
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
 #include "lvgl.h"
+#include "buddy_language_fonts.h"
 #else
 #include "lvgl.h"
+#include "buddy_language_fonts.h"
 #endif
 
 #ifndef BUDDY_MUSIC_FONT_20
@@ -5621,7 +5623,7 @@ lv_font_t buddy_music_font_20 = {
 #endif
     .dsc = &font_dsc,          /*The custom font data. Will be accessed by `get_glyph_bitmap/dsc` */
 #if LV_VERSION_CHECK(8, 2, 0) || LVGL_VERSION_MAJOR >= 9
-    .fallback = NULL,
+    .fallback = &buddy_language_font_20,
 #endif
     .user_data = NULL,
 };

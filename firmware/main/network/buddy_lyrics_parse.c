@@ -35,6 +35,8 @@ bool buddy_lyrics_parse(const char *body, size_t length, buddy_lyrics_t *lyrics)
     cJSON *root = cJSON_ParseWithLengthOpts(body, length + 1, NULL, true);
     if (!root) return false;
     memset(lyrics, 0, offsetof(buddy_lyrics_t, lines));
+    lyrics->text[0] = '\0';
+    lyrics->used = 1; /* offset 0 is reserved for "no translation" */
     const cJSON *id = cJSON_GetObjectItemCaseSensitive(root, "id");
     const cJSON *kind = cJSON_GetObjectItemCaseSensitive(root, "kind");
     const cJSON *lines = cJSON_GetObjectItemCaseSensitive(root, "lines");
@@ -49,10 +51,13 @@ bool buddy_lyrics_parse(const char *body, size_t length, buddy_lyrics_t *lyrics)
     uint32_t previous = 0;
     const cJSON *line, *each = valid ? lines : (const cJSON *)0;
     cJSON_ArrayForEach(line, each) {
+        int count = cJSON_GetArraySize(line);
         const cJSON *time = cJSON_GetArrayItem(line, 0), *words = cJSON_GetArrayItem(line, 1);
-        if (!cJSON_IsArray(line) || cJSON_GetArraySize(line) != 2 || !cJSON_IsNumber(time) || !isfinite(time->valuedouble) ||
+        const cJSON *trans = count == 3 ? cJSON_GetArrayItem(line, 2) : NULL;
+        if (!cJSON_IsArray(line) || (count != 2 && count != 3) || !cJSON_IsNumber(time) || !isfinite(time->valuedouble) ||
             time->valuedouble < 0 || time->valuedouble > BUDDY_LYRICS_MAX_MS || floor(time->valuedouble) != time->valuedouble ||
-            (!cJSON_IsString(words) && !cJSON_IsNull(words))) { valid = false; break; }
+            (!cJSON_IsString(words) && !cJSON_IsNull(words)) ||
+            (trans && !cJSON_IsString(trans) && !cJSON_IsNull(trans))) { valid = false; break; }
         uint32_t at = (uint32_t)time->valuedouble;
         if (lyrics->synced ? at < previous : at != 0) { valid = false; break; }
         previous = at;
@@ -63,9 +68,18 @@ bool buddy_lyrics_parse(const char *body, size_t length, buddy_lyrics_t *lyrics)
         buddy_lyric_line_t *entry = &lyrics->lines[lyrics->count++];
         entry->time_ms = at;
         entry->offset = lyrics->used;
+        entry->trans_offset = 0;
         entry->missing = cJSON_IsNull(words);
         memcpy(lyrics->text + lyrics->used, text, size + 1);
         lyrics->used += (uint32_t)size + 1;
+        if (trans && cJSON_IsString(trans) && trans->valuestring[0]) {
+            size_t tsize = strlen(trans->valuestring);
+            if (tsize >= BUDDY_LYRICS_LINE_BYTES || !buddy_display_text_valid(trans->valuestring, tsize) ||
+                lyrics->used + tsize + 1 > sizeof(lyrics->text)) { valid = false; break; }
+            entry->trans_offset = lyrics->used;
+            memcpy(lyrics->text + lyrics->used, trans->valuestring, tsize + 1);
+            lyrics->used += (uint32_t)tsize + 1;
+        }
     }
     cJSON_Delete(root);
     if (!valid) lyrics->count = 0;

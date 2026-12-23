@@ -109,6 +109,7 @@ static struct {
     char ssid[96], ip[48], message[192];
     bool have_stats;
     uint32_t last_stats_tick;
+    uint32_t manual_nav_tick, last_context_seq;
     lv_timer_t *history_timer, *mascot_timer;
 } ui;
 
@@ -177,6 +178,7 @@ static buddy_app_t setup_app(void)
 
 static bool app_enabled(buddy_app_t app)
 {
+    if (app == BUDDY_APP_HOSTS) return made(app) != NULL;
     const buddy_app_def_t *def = made(app);
     return def && ((def->flags & BUDDY_APP_ALWAYS) || buddy_settings_app_on(&view_settings, def->key));
 }
@@ -720,6 +722,7 @@ static void apps_clicked(lv_event_t *event)
     (void)event;
     if (ui.connection == BUDDY_PROVISIONING) return;
     ui.menu_open = !ui.menu_open;
+    ui.manual_nav_tick = lv_tick_get();
     ui.transition_active = false;
     if (!ui.menu_open) maybe_auto_app();
     refresh_footer();
@@ -1084,6 +1087,17 @@ void buddy_ui_update_stats(const buddy_stats_t *stats)
     EACH_APP(def) if (def->update) def->update(&ui.stats);
     if (away_changed) refresh_connection();
     maybe_auto_app();
+    if (ui.stats.context_seq > 0 && ui.stats.context_seq != ui.last_context_seq) {
+        ui.last_context_seq = ui.stats.context_seq;
+        const buddy_app_def_t *target = ui.stats.context_app[0] ? buddy_apps_find_key(ui.stats.context_app) : NULL;
+        bool manual_locked = ui.manual_nav_tick != 0 && lv_tick_elaps(ui.manual_nav_tick) < 30000U;
+        if (target && target->id != ui.active_app && app_enabled((buddy_app_t)target->id) &&
+            !ui.pc_away && !ui.menu_open && !ui.startup &&
+            ui.confirm_action == BUDDY_CONFIRM_NONE && !ui.alert_count &&
+            ui.install_stage == BUDDY_INSTALL_NONE && !buddy_ui_screen_held() && !manual_locked) {
+            activate_app((buddy_app_t)target->id, false);
+        }
+    }
     EACH_APP(def) if (def->update_late) def->update_late();
     refresh_footer();
     refresh_visibility();
@@ -1110,8 +1124,9 @@ void buddy_ui_set_weather(const buddy_weather_t *weather)
 bool buddy_ui_select_app(buddy_app_t app)
 {
     if (!ui.screen || !app_enabled(app)) return false;
-    if (!(made(app)->flags & BUDDY_APP_SETUP) && ui.connection == BUDDY_PROVISIONING) return false;
+    if (app != BUDDY_APP_HOSTS && !(made(app)->flags & BUDDY_APP_SETUP) && ui.connection == BUDDY_PROVISIONING) return false;
     ui.menu_open = false;
+    ui.manual_nav_tick = lv_tick_get();
     ui.offline_handled = ui.connection != BUDDY_PC_CONNECTED;
     ui.pc_launch_pending = false;
     clear_pending(0);

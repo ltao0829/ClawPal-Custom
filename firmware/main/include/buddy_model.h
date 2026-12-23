@@ -48,7 +48,9 @@ typedef struct {
     bool present; /* false while lyrics are off in the PC app, or from an older PC app */
     bool playing;
     bool auto_open; /* open the Lyrics view by itself when a new song has lyrics */
+    bool bilingual; /* show translation line under original when available */
     uint8_t status; /* buddy_lyrics_status_t */
+    int16_t offset_ms; /* per-track or global timing offset in ms (-5000..5000) */
     uint32_t id, anchor, position_ms, at_ms;
 } buddy_lyrics_sync_t;
 
@@ -60,7 +62,8 @@ typedef struct {
 #define BUDDY_LYRICS_MAX_MS 604800000U
 typedef struct {
     uint32_t time_ms;
-    uint32_t offset; /* into text, NUL-terminated */
+    uint32_t offset;       /* into text, NUL-terminated */
+    uint32_t trans_offset; /* into text, 0 when no translation */
     bool missing;
 } buddy_lyric_line_t;
 typedef struct {
@@ -246,6 +249,38 @@ typedef struct {
     buddy_pin_t items[BUDDY_PINS];
 } buddy_pins_t;
 
+/* Shared wire shape for external agent integrations (Antigravity, Gemini). */
+#define BUDDY_EXT_USAGE_GROUPS 2
+typedef struct {
+    char name[32];
+    buddy_codex_window_t primary;
+    buddy_codex_window_t secondary;
+} buddy_ext_usage_group_t;
+
+typedef struct {
+    bool present;
+    bool available;
+    bool stale;
+    char status[24];
+    uint32_t age_s;
+    uint8_t group_count;
+    buddy_ext_usage_group_t groups[BUDDY_EXT_USAGE_GROUPS];
+} buddy_ext_usage_t;
+
+typedef struct {
+    bool present;
+    bool running;
+    bool available;
+    bool stale;
+    char status[24];
+    uint32_t age_s;
+    uint32_t working_count;
+    uint32_t total_count;
+    uint32_t item_count;
+    buddy_codex_task_t items[3];
+    buddy_ext_usage_t usage;
+} buddy_external_agent_t;
+
 /* new-app.py adds app data types above this line */
 
 typedef struct {
@@ -271,10 +306,20 @@ typedef struct {
     /* Which apps open themselves when they start on the PC. Companions that send only
      * auto_open_apps get the same answer for all three. */
     bool auto_open_music, auto_open_codex, auto_open_claude, auto_open_printer;
+    bool auto_open_antigravity, auto_open_gemini;
     /* Opens the Pins app when the user pins something new; off unless the PC asks. */
     bool auto_open_pins;
     /* The PC is locked or about to sleep; telemetry may stop without it being offline. */
     bool away;
+    /* Optional context auto-switch target & monotonic sequence from the PC. */
+    char context_app[16];
+    uint32_t context_seq;
+    /* Optional standby clock style ("classic" | "art" | "photo") and uploaded photo id. */
+    char standby_mode[16];
+    uint32_t standby_photo_id;
+    /* Optional sedentary hydration/break reminder from the PC. */
+    bool break_due;
+    uint32_t active_minutes;
     /* All zeros when an older companion does not send music metadata. */
     buddy_music_t music;
     /* Availability is authoritative; zero remaining is valid when available. */
@@ -286,5 +331,7 @@ typedef struct {
     buddy_mixer_t mixer;
     buddy_printers_t printers;
     buddy_pins_t pins;
+    buddy_external_agent_t antigravity;
+    buddy_external_agent_t gemini;
     /* new-app.py adds app data above this line */
 } buddy_stats_t;

@@ -9,7 +9,7 @@ namespace ClawPal.Companion;
 // One line of lyrics. TimeMs is when it is sung (0 for every line of plain lyrics). Text is
 // null when the display's fonts can't draw the line; the display then shows a music note
 // rather than empty boxes.
-public sealed record LyricLine(int TimeMs, string? Text);
+public sealed record LyricLine(int TimeMs, string? Text, string? Translation = null);
 
 public enum LyricsKind { Synced, Plain }
 
@@ -26,7 +26,7 @@ public static class LyricsContract
     public const int MaxLines = 400, MaxLineBytes = 255, MaxBodyBytes = 49152;
     // The longest position a reference point may carry, matching the display's seek limit.
     public const long MaxPositionMs = 604_800_000;
-    public const int MaxOffsetMs = 1000;
+    public const int MaxOffsetMs = 5000;
 
     public static string Wire(LyricsState state) => state switch
     {
@@ -102,20 +102,57 @@ public static class LyricsContract
         return builder.ToString().Trim();
     }
 
+    // Aligns translated LRC lines onto original lines by nearest timestamp within toleranceMs.
+    public static List<LyricLine> AlignTranslations(IReadOnlyList<LyricLine> original, IReadOnlyList<LyricLine> translated, int toleranceMs = 500)
+    {
+        if (original.Count == 0 || translated.Count == 0) return original.ToList();
+        var usable = translated.Where(t => !string.IsNullOrWhiteSpace(t.Text)).ToList();
+        if (usable.Count == 0) return original.ToList();
+        var result = new List<LyricLine>(original.Count);
+        foreach (var line in original)
+        {
+            if (string.IsNullOrWhiteSpace(line.Text))
+            {
+                result.Add(line);
+                continue;
+            }
+            LyricLine? best = null;
+            int bestDiff = toleranceMs + 1;
+            foreach (var tr in usable)
+            {
+                int diff = Math.Abs(tr.TimeMs - line.TimeMs);
+                if (diff < bestDiff) { bestDiff = diff; best = tr; }
+            }
+            string? transText = best?.Text;
+            if (transText is not null && string.Equals(CleanText(transText), CleanText(line.Text), StringComparison.OrdinalIgnoreCase))
+                transText = null;
+            result.Add(transText is null ? line : line with { Translation = transText });
+        }
+        return result;
+    }
+
     // Fits lyrics to the display: bounded line count and length, and lines its fonts can't draw
     // replaced with null. Returns Unsupported when most of the song couldn't be shown at all.
-    public static (LyricsDocument? Document, LyricsState State) ForDisplay(string trackKey, LyricsKind kind, IReadOnlyList<LyricLine> lines, Func<string, bool> covers)
+    public static (LyricsDocument? Document, LyricsState State) ForDisplay(string trackKey, LyricsKind kind, IReadOnlyList<LyricLine> lines, Func<string, bool> covers, Func<string, string>? normalize = null)
     {
         if (lines.Count == 0) return (null, LyricsState.None);
         var fitted = new List<LyricLine>();
         int words = 0, missing = 0;
         foreach (var line in lines.Take(MaxLines))
         {
-            string text = MusicContract.LimitText(line.Text, MaxLineBytes);
-            if (text.Length == 0) { fitted.Add(line with { Text = "" }); continue; }
+            string raw = normalize is null ? (line.Text ?? "") : normalize(line.Text ?? "");
+            string text = MusicContract.LimitText(raw, MaxLineBytes);
+            string? trans = null;
+            if (!string.IsNullOrWhiteSpace(line.Translation))
+            {
+                string rawTrans = normalize is null ? line.Translation! : normalize(line.Translation!);
+                string fitTrans = MusicContract.LimitText(rawTrans, MaxLineBytes);
+                if (fitTrans.Length > 0 && covers(fitTrans)) trans = fitTrans;
+            }
+            if (text.Length == 0) { fitted.Add(line with { Text = "", Translation = null }); continue; }
             ++words;
-            if (covers(text)) fitted.Add(line with { Text = text });
-            else { ++missing; fitted.Add(line with { Text = null }); }
+            if (covers(text)) fitted.Add(line with { Text = text, Translation = trans });
+            else { ++missing; fitted.Add(line with { Text = null, Translation = null }); }
         }
         if (words == 0) return (null, LyricsState.None);
         if (missing * 2 > words) return (null, LyricsState.Unsupported);
@@ -128,7 +165,7 @@ public static class LyricsContract
         return (document, kind == LyricsKind.Synced ? LyricsState.Synced : LyricsState.Plain);
     }
 
-    // {"id":7,"kind":"synced","lines":[[12340,"First line"],[15000,null],...]}
+    // {"id":7,"kind":"synced","lines":[[12340,"First line","第一行"],[15000,null],...]}
     public static byte[] DisplayJson(LyricsDocument document)
     {
         using var stream = new MemoryStream();
@@ -143,6 +180,7 @@ public static class LyricsContract
                 writer.WriteStartArray();
                 writer.WriteNumberValue(document.Kind == LyricsKind.Synced ? line.TimeMs : 0);
                 if (line.Text is null) writer.WriteNullValue(); else writer.WriteStringValue(line.Text);
+                if (!string.IsNullOrEmpty(line.Translation) && line.Text is not null) writer.WriteStringValue(line.Translation);
                 writer.WriteEndArray();
             }
             writer.WriteEndArray();
@@ -155,7 +193,11 @@ public static class LyricsContract
     public static int DocumentId(string trackKey, LyricsKind kind, IEnumerable<LyricLine> lines)
     {
         var text = new StringBuilder(trackKey).Append('\n').Append(kind);
-        foreach (var line in lines) text.Append('\n').Append(line.TimeMs).Append('\t').Append(line.Text ?? "\u0000");
+        foreach (var line in lines)
+        {
+            text.Append('\n').Append(line.TimeMs).Append('\t').Append(line.Text ?? "\u0000");
+            if (!string.IsNullOrEmpty(line.Translation)) text.Append('\t').Append(line.Translation);
+        }
         int id = BitConverter.ToInt32(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))) & int.MaxValue;
         return id == 0 ? 1 : id;
     }

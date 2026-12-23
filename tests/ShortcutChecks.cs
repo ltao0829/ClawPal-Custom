@@ -55,12 +55,12 @@ internal static class ShortcutChecks
         Reject(deck with { Size = 10 }, "grids come in 6, 8, 12 or 16 slots");
         Reject(deck.Set(3, deck.At(3)! with { Icon = "rocket" }), "unknown icons are rejected");
         Reject(deck.Set(3, deck.At(3)! with { Label = new string('a', 25) }), "labels longer than 24 characters are rejected");
-        Reject(deck.Set(3, deck.At(3)! with { Label = "日本" }), "labels the display cannot draw are rejected");
+        Reject(deck.Set(3, deck.At(3)! with { Label = "한글테스트" }), "labels the display cannot draw are rejected");
         Reject(deck.Set(9, site with { Target = "file:///C:/Windows" }), "websites must use http or https");
         Reject(deck.Set(9, site with { Target = "javascript:alert(1)" }), "script addresses are not websites");
         Reject(deck.Set(8, app with { Target = "notes.exe" }), "apps need a full path");
         Reject(deck.Set(10, keys with { Keys = "Ctrl+Shift" }), "a key combination needs a key besides its modifiers");
-        Check(ShortcutDeck.Fit("Łódź 日本 — weekly sync with the whole team") == "Łódź  — weekly sync with", "automatic labels drop characters the display cannot draw and stop at 24");
+        Check(ShortcutDeck.Fit("Łódź 한글 — weekly sync with the whole team") == "Łódź  — weekly sync with", "automatic labels drop characters the display cannot draw and stop at 24");
         Check(KeyCombo.Parse("ctrl+alt+F13")?.Value == "Ctrl+Alt+F13" && KeyCombo.Parse("Win+D")?.Text == "Win + D" && KeyCombo.Parse("Ctrl+D1")?.Text == "Ctrl + 1" && KeyCombo.Parse("Ctrl+Shift+M+K") is null,
             "key combinations read and write as text");
 

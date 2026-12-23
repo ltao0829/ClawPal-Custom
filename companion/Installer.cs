@@ -93,78 +93,103 @@ public sealed class Installer
     }
     private async Task<string> Tool(BoardProfile board, string port, params string[] args)
     {
-        if(testTool is not null)return await testTool(board,port,args);
-        var start = new ProcessStartInfo(Path.Combine(PayloadPath, "tools", "esptool.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
-        foreach (var a in new[] { "--chip", board.Chip, "--port", port, "--baud", "460800", "--connect-attempts", "2" }.Concat(args)) start.ArgumentList.Add(a);
-        string operation = args.First(a => a is "read_flash" or "verify_flash" or "write_flash" or "flash_id");
-        bool reading = operation == "read_flash";
-        long total = reading ? long.Parse(args[Array.IndexOf(args, "read_flash") + 2], CultureInfo.InvariantCulture) : 0;
-        var watch = Stopwatch.StartNew();
-        Log.Write($"USB {operation} started on {port}.");
-        using var process = Process.Start(start) ?? throw new IOException(L.Text("the_flashing_tool_could_not_start"));
-        var output = new StringBuilder();
-        long lastOutput = Environment.TickCount64, lastReport = 0;
-        int loggedPercent = -1;
-        string latest = operation switch { "read_flash" => L.Text("starting_backup"), "write_flash" => L.Text("installing_firmware"), "verify_flash" => L.Text("verifying_flash"), _ => L.Text("checking_usb_device") };
-        var gate = new object();
-        void Record(string line)
+        if (testTool is not null) return await testTool(board, port, args);
+        string[] currentArgs = args;
+        for (int attempt = 0; ; attempt++)
         {
-            lock (gate)
+            var start = new ProcessStartInfo(Path.Combine(PayloadPath, "tools", "esptool.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+            foreach (var a in new[] { "--chip", board.Chip, "--port", port, "--baud", "460800", "--connect-attempts", "2" }.Concat(currentArgs)) start.ArgumentList.Add(a);
+            string operation = currentArgs.First(a => a is "read_flash" or "verify_flash" or "write_flash" or "flash_id");
+            bool reading = operation == "read_flash";
+            long total = reading ? long.Parse(currentArgs[Array.IndexOf(currentArgs, "read_flash") + 2], CultureInfo.InvariantCulture) : 0;
+            var watch = Stopwatch.StartNew();
+            Log.Write($"USB {operation} started on {port}.");
+            using var process = Process.Start(start) ?? throw new IOException(L.Text("the_flashing_tool_could_not_start"));
+            var output = new StringBuilder();
+            long lastOutput = Environment.TickCount64, lastReport = 0;
+            int loggedPercent = -1;
+            string latest = operation switch { "read_flash" => L.Text("starting_backup"), "write_flash" => L.Text("installing_firmware"), "verify_flash" => L.Text("verifying_flash"), _ => L.Text("checking_usb_device") };
+            var gate = new object();
+            void Record(string line)
             {
-                output.AppendLine(line);
-                if (output.Length > 64000) output.Remove(0, output.Length - 48000);
-                string? detail = reading ? UsbToolOutput.ReadProgress(line, total, watch.Elapsed) : null;
-                int? percent = UsbToolOutput.Percent(line);
-                if (percent is not null && percent.Value / 10 > loggedPercent) {
-                    loggedPercent = percent.Value / 10;
-                    Log.Write($"USB {operation} {percent}% after {watch.Elapsed.TotalSeconds:0}s.");
-                }
-                if (detail is not null) latest = detail;
-                else if (percent is not null) latest = (operation == "write_flash" ? L.Text("installing") : L.Text("verifying")) + line;
-                if (Environment.TickCount64 - lastReport >= 250 || percent == 100) {
-                    lastReport = Environment.TickCount64; progress.Report(latest);
-                }
-            }
-        }
-        async Task Read(StreamReader reader)
-        {
-            var decoder = new UsbToolOutput(Record);
-            var buffer = new char[2048];
-            int count;
-            while ((count = await reader.ReadAsync(buffer.AsMemory())) > 0) {
-                Interlocked.Exchange(ref lastOutput, Environment.TickCount64);
-                decoder.Feed(buffer.AsSpan(0, count));
-            }
-            decoder.Flush();
-        }
-        var stdout = Read(process.StandardOutput); var stderr = Read(process.StandardError);
-        var exit = process.WaitForExitAsync();
-        string? failure = null;
-        while (!exit.IsCompleted)
-        {
-            await Task.WhenAny(exit, Task.Delay(1000));
-            if (exit.IsCompleted) break;
-            if (watch.Elapsed > (operation == "flash_id" ? TimeSpan.FromSeconds(25) : TimeSpan.FromMinutes(20))) {
-                failure = L.Text("the_usb_operation_timed_out_close_serial_monitors_reconnect"); break;
-            }
-            if (reading && Environment.TickCount64 - Interlocked.Read(ref lastOutput) > 60000) {
-                failure = L.Text("the_backup_stopped_sending_data_for_a_minute_nothing"); break;
-            }
-            lock (gate) {
-                if (Environment.TickCount64 - lastReport >= 1000) {
-                    lastReport = Environment.TickCount64;
-                    progress.Report(latest.Contains('%') ? latest : $"{latest} · {watch.Elapsed:mm\\:ss}");
+                lock (gate)
+                {
+                    output.AppendLine(line);
+                    if (output.Length > 64000) output.Remove(0, output.Length - 48000);
+                    string? detail = reading ? UsbToolOutput.ReadProgress(line, total, watch.Elapsed) : null;
+                    int? percent = UsbToolOutput.Percent(line);
+                    if (percent is not null && percent.Value / 10 > loggedPercent) {
+                        loggedPercent = percent.Value / 10;
+                        Log.Write($"USB {operation} {percent}% after {watch.Elapsed.TotalSeconds:0}s.");
+                    }
+                    if (detail is not null) latest = detail;
+                    else if (percent is not null) latest = (operation == "write_flash" ? L.Text("installing") : L.Text("verifying")) + line;
+                    if (Environment.TickCount64 - lastReport >= 250 || percent == 100) {
+                        lastReport = Environment.TickCount64; progress.Report(latest);
+                    }
                 }
             }
+            async Task Read(StreamReader reader)
+            {
+                var decoder = new UsbToolOutput(Record);
+                var buffer = new char[2048];
+                int count;
+                while ((count = await reader.ReadAsync(buffer.AsMemory())) > 0) {
+                    Interlocked.Exchange(ref lastOutput, Environment.TickCount64);
+                    decoder.Feed(buffer.AsSpan(0, count));
+                }
+                decoder.Flush();
+            }
+            var stdout = Read(process.StandardOutput); var stderr = Read(process.StandardError);
+            var exit = process.WaitForExitAsync();
+            string? failure = null;
+            while (!exit.IsCompleted)
+            {
+                await Task.WhenAny(exit, Task.Delay(1000));
+                if (exit.IsCompleted) break;
+                if (watch.Elapsed > (operation == "flash_id" ? TimeSpan.FromSeconds(25) : TimeSpan.FromMinutes(20))) {
+                    failure = L.Text("the_usb_operation_timed_out_close_serial_monitors_reconnect"); break;
+                }
+                if (reading && Environment.TickCount64 - Interlocked.Read(ref lastOutput) > 60000) {
+                    failure = L.Text("the_backup_stopped_sending_data_for_a_minute_nothing"); break;
+                }
+                lock (gate) {
+                    if (Environment.TickCount64 - lastReport >= 1000) {
+                        lastReport = Environment.TickCount64;
+                        progress.Report(latest.Contains('%') ? latest : $"{latest} · {watch.Elapsed:mm\\:ss}");
+                    }
+                }
+            }
+            if (failure is not null) { try { process.Kill(true); } catch (InvalidOperationException) { } }
+            await exit;
+            await Task.WhenAll(stdout, stderr);
+            string result = output.ToString();
+            if (failure is not null) { Log.Write($"USB {operation}: {failure}"); throw new IOException(failure); }
+            Log.Write($"USB {operation} finished in {watch.Elapsed.TotalSeconds:0.0}s, exit {process.ExitCode}.");
+            bool transientPortMissing = attempt == 0 && process.ExitCode == 2 &&
+                (result.Contains("Could not open", StringComparison.OrdinalIgnoreCase) || result.Contains("FileNotFoundError", StringComparison.OrdinalIgnoreCase));
+            if (transientPortMissing)
+            {
+                Log.Write($"USB {operation} waiting for {port} to re-enumerate before retrying once.");
+                var deadline = Environment.TickCount64 + 2500;
+                while (Environment.TickCount64 < deadline)
+                {
+                    await Task.Delay(250);
+                    if (Ports().Contains(port, StringComparer.OrdinalIgnoreCase)) break;
+                }
+                currentArgs = ReplaceBeforeNoReset(currentArgs);
+                continue;
+            }
+            if (process.ExitCode != 0) throw new IOException(L.Text("usb_operation_failed_close_serial_monitors_and_check_the") + result[^Math.Min(result.Length, 1600)..]);
+            return result;
         }
-        if (failure is not null) { try { process.Kill(true); } catch (InvalidOperationException) { } }
-        await exit;
-        await Task.WhenAll(stdout, stderr);
-        string result = output.ToString();
-        if (failure is not null) { Log.Write($"USB {operation}: {failure}"); throw new IOException(failure); }
-        Log.Write($"USB {operation} finished in {watch.Elapsed.TotalSeconds:0.0}s, exit {process.ExitCode}.");
-        if (process.ExitCode != 0) throw new IOException(L.Text("usb_operation_failed_close_serial_monitors_and_check_the") + result[^Math.Min(result.Length, 1600)..]);
-        return result;
+    }
+    internal static string[] ReplaceBeforeNoReset(string[] args)
+    {
+        var copy = args.ToArray();
+        for (int i = 0; i + 1 < copy.Length; i++)
+            if (copy[i] == "--before" && copy[i + 1] == "no_reset") copy[i + 1] = "default_reset";
+        return copy;
     }
     public async Task<DetectedDevice> Detect(string port, string boardId = BoardCatalog.DefaultId)
     {
@@ -175,10 +200,12 @@ public sealed class Installer
         Log.Write($"USB confirmed ESP32-S3, {board.FlashBytes / 1048576} MB, {port}, device {id}.");
         return new(port, id, board.FlashBytes);
     }
-    private async Task<string> Identify(BoardProfile board, string port)
+    private async Task<string> Identify(BoardProfile board, string port, bool keepInBootloader = false)
     {
         progress.Report(L.Text("checking_the_connected_esp32_s3"));
-        string output = await Tool(board, port, "flash_id");
+        string output = keepInBootloader
+            ? await Tool(board, port, "--after", "no_reset", "flash_id")
+            : await Tool(board, port, "flash_id");
         return ParseIdentity(board, output);
     }
     internal static string ParseIdentity(BoardProfile board, string output)
@@ -199,7 +226,7 @@ public sealed class Installer
         progress.Report(L.Text("checking_the_installation_bundle"));
         var board = await Task.Run(testProfile ?? (()=>PreparePayload(options.BoardId)));
         RequireSignedFirmware(board);
-        var id = await Identify(board, options.Port);
+        var id = await Identify(board, options.Port, keepInBootloader: true);
         string? folder = await BackupIfRequested(board, options, id);
         if (folder is not null && File.Exists(Configuration.ConfigPath))
             File.Copy(Configuration.ConfigPath, Path.Combine(folder, "companion-config.json"));
@@ -214,12 +241,12 @@ public sealed class Installer
             config.SetupComplete=false; config.BoardId=board.Id; config.PairValue(token, id); ApplyPreferences(config, options); config.Save();
             await InstallCompanion(options.StartWithWindows);
             progress.Report(L.Text("installing_clawpal_keep_usb_connected_until_this_finishes"));
-            var arguments = new List<string> { "--before", "default_reset", "write_flash", "--flash_mode", "keep", "--flash_freq", "keep", "--flash_size", "keep" };
+            var arguments = new List<string> { "--before", "no_reset", "--after", "no_reset", "write_flash", "--flash_mode", "keep", "--flash_freq", "keep", "--flash_size", "keep" };
             foreach (var part in board.Parts) { arguments.Add(part.Offset); arguments.Add(Path.Combine(PayloadPath, part.File)); }
             arguments.Add("0x9000"); arguments.Add(nvs);
             await Tool(board, options.Port, arguments.ToArray());
             progress.Report(L.Text("checking_the_installed_firmware"));
-            var verify = new List<string> { "verify_flash" };
+            var verify = new List<string> { "--before", "no_reset", "verify_flash" };
             foreach (var part in board.Parts) { verify.Add(part.Offset); verify.Add(Path.Combine(PayloadPath, part.File)); }
             // NVS is excluded here: first boot can legitimately change its contents.
             await Tool(board, options.Port, verify.ToArray());
@@ -238,7 +265,7 @@ public sealed class Installer
         Directory.CreateDirectory(folder);
         var backup = Path.Combine(folder, "flash.bin");
         progress.Report(L.Text("reading_the_full_backup_usually_5_8_minutes_on"));
-        await Tool(board, options.Port, "--after", "no_reset", "read_flash", "0", board.FlashBytes.ToString(), backup);
+        await Tool(board, options.Port, "--before", "no_reset", "--after", "no_reset", "read_flash", "0", board.FlashBytes.ToString(), backup);
         if (new FileInfo(backup).Length != board.FlashBytes) throw new IOException(L.Text("the_backup_is_incomplete_installation_stopped_before_writing"));
         progress.Report(L.Text("verifying_the_backup_against_device_flash"));
         await Tool(board, options.Port, "--before", "no_reset", "--after", "no_reset", "verify_flash", "0", backup);
@@ -259,12 +286,12 @@ public sealed class Installer
         var board=await Task.Run(()=>PreparePayload(config.BoardId));
         RequireSignedFirmware(board);
         if(!config.SetupComplete || config.Token.Length!=64)throw new IOException(L.Text("pair_the_display_before_preparing_wireless_updates"));
-        if(await Identify(board,port)!=config.DeviceId)throw new IOException(L.Text("this_usb_display_is_not_the_paired_device_nothing"));
+        if(await Identify(board,port,keepInBootloader:true)!=config.DeviceId)throw new IOException(L.Text("this_usb_display_is_not_the_paired_device_nothing"));
         // Preserve the complete boot/table/settings prefix before the additive layout migration.
         var folder=Path.Combine(BackupsPath,config.DeviceId,DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-ota-migration");Directory.CreateDirectory(folder);
         var prefix=Path.Combine(folder,"boot-and-settings.bin");
         progress.Report(L.Text("saving_the_current_boot_and_settings_partitions"));
-        await Tool(board,port,"--after","no_reset","read_flash","0","65536",prefix);
+        await Tool(board,port,"--before","no_reset","--after","no_reset","read_flash","0","65536",prefix);
         if(new FileInfo(prefix).Length!=0x10000)throw new IOException(L.Text("settings_backup_was_incomplete_update_stopped"));
         await Tool(board,port,"--before","no_reset","--after","no_reset","verify_flash","0",prefix);
         File.Copy(Configuration.ConfigPath,Path.Combine(folder,"companion-config.json"));
@@ -292,10 +319,10 @@ public sealed class Installer
         string backup = Path.Combine(Path.GetDirectoryName(metadataPath)!, "flash.bin");
         if (new FileInfo(backup).Length != board.FlashBytes) throw new IOException(L.Text("the_backup_has_the_wrong_size"));
         CheckHash(backup, record.Sha256);
-        if (await Identify(board, port) != record.DeviceId) throw new IOException(L.Text("this_backup_belongs_to_a_different_device_restore_stopped"));
+        if (await Identify(board, port, keepInBootloader: true) != record.DeviceId) throw new IOException(L.Text("this_backup_belongs_to_a_different_device_restore_stopped"));
         progress.Report(L.Text("restoring_your_saved_firmware_keep_usb_connected"));
         // Disable boot after writing until verification completes; the original app may modify NVS.
-        await Tool(board, port, "--after", "no_reset", "write_flash", "0", backup);
+        await Tool(board, port, "--before", "no_reset", "--after", "no_reset", "write_flash", "0", backup);
         await Tool(board, port, "--before", "no_reset", "verify_flash", "0", backup);
         var oldConfig = Path.Combine(Path.GetDirectoryName(metadataPath)!, "companion-config.json");
         if (File.Exists(oldConfig)) File.Copy(oldConfig, Configuration.ConfigPath, true);

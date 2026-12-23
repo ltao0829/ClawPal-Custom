@@ -367,6 +367,29 @@ passed += await PrinterChecks.RunAsync();
 passed += PinChecks.Run();
 passed += PluginChecks.Run();
 passed += CatalogChecks.Run();
+{
+    var pEven = LyricsFontContract.Pack4Bpp([0, 255, 128, 17], 2, 2);
+    Check(pEven.Length == 2 && pEven[0] == 0x0F && pEven[1] == 0x81, "CLF1 Pack4Bpp even box matches LVGL high-nibble-first");
+    var pOdd = LyricsFontContract.Pack4Bpp([255, 0, 255, 0, 255, 0, 255, 0, 255], 3, 3);
+    Check(pOdd.Length == 5 && pOdd[0] == 0xF0 && pOdd[1] == 0xF0 && pOdd[2] == 0xF0 && pOdd[3] == 0xF0 && pOdd[4] == 0xF0, "CLF1 Pack4Bpp odd box packs continuously without row padding");
+    var encoded = LyricsFontContract.Encode(12345, 38, 8, [
+        new LyricsGlyph('你', 30, 3, 3, 0, -2, pOdd),
+        new LyricsGlyph(' ', 10, 0, 0, 0, 0, []),
+        new LyricsGlyph('A', 18, 2, 2, 1, 0, pEven),
+        new LyricsGlyph('A', 20, 2, 2, 1, 0, pEven),
+    ]);
+    Check(LyricsFontContract.TryValidate(encoded, out var dId, out var gCnt, out var lh, out var bl) &&
+          dId == 12345 && gCnt == 3 && lh == 38 && bl == 8, "CLF1 Encode sorts, deduplicates and validates round-trip");
+    var badMagic = (byte[])encoded.Clone();
+    badMagic[0] = (byte)'X';
+    Check(!LyricsFontContract.TryValidate(badMagic, out _, out _, out _, out _), "CLF1 rejects bad magic");
+    var badBpp = (byte[])encoded.Clone();
+    badBpp[12] = 2;
+    Check(!LyricsFontContract.TryValidate(badBpp, out _, out _, out _, out _), "CLF1 rejects unsupported bpp");
+    var badOfs = (byte[])encoded.Clone();
+    badOfs[16 + 4] = 0xFF;
+    Check(!LyricsFontContract.TryValidate(badOfs, out _, out _, out _, out _), "CLF1 rejects out-of-bounds bitmap offset");
+}
 Console.WriteLine($"{passed} checks passed.");
 
 sealed class RecordingHandler(List<HttpRequestMessage> seen) : HttpMessageHandler

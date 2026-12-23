@@ -217,6 +217,12 @@ static void telemetry_checks(void)
     check(!telemetry("}{", NULL), "telemetry: unbalanced brackets are rejected");
     const char truncated[] = "{\"type\":\"pc.stats\"";
     check(!buddy_telemetry_parse(truncated, sizeof(truncated) - 1, &s), "telemetry: truncated message is rejected");
+    check(telemetry_edit("\"uptime_s\":3600", "\"uptime_s\":3600,\"context_app\":\"antigravity\",\"context_seq\":3,\"standby_mode\":\"photo\",\"standby_photo_id\":99,\"break_due\":true,\"active_min\":65", &s) &&
+          !strcmp(s.context_app, "antigravity") && s.context_seq == 3 &&
+          !strcmp(s.standby_mode, "photo") && s.standby_photo_id == 99 && s.break_due && s.active_minutes == 65,
+          "telemetry: context auto-switch, standby photo, and break reminder parse cleanly");
+    check(!telemetry_with("\"uptime_s\":3600", "\"uptime_s\":3600,\"active_min\":1441"),
+          "telemetry: out-of-range active_min is rejected");
 }
 
 /* Deterministic mutation fuzzing: no crash, sanitizer report or broken invariant for any input.

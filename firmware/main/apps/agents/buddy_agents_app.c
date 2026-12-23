@@ -614,12 +614,36 @@ static void alert_clicked(lv_event_t *event)
 /* Shows the alert over any app while a task waits; the first tap is the user's choice. */
 static void refresh_alert(void)
 {
+    const buddy_codex_task_t *task = NULL;
+    buddy_app_t app = BUDDY_APP_ANTIGRAVITY;
+    if (buddy_ui_pc_fresh()) {
+        const buddy_external_agent_t *ag_data = &buddy_ui_env()->stats->antigravity;
+        if (ag_data->present) {
+            for (uint32_t k = 0; k < ag_data->item_count && k < 3; ++k) {
+                if (strcmp(ag_data->items[k].state, "waiting") == 0) {
+                    task = &ag_data->items[k];
+                    app = BUDDY_APP_ANTIGRAVITY;
+                    break;
+                }
+            }
+        }
+    }
     const buddy_codex_t *agents[] = { &buddy_ui_env()->stats->claude, &buddy_ui_env()->stats->codex };
     const buddy_app_t apps[] = { BUDDY_APP_CLAUDE, BUDDY_APP_CODEX };
-    const buddy_codex_task_t *task = NULL;
-    buddy_app_t app = BUDDY_APP_CLAUDE;
     for (unsigned i = 0; !task && i < 2; ++i)
         if (buddy_ui_pc_fresh() && (task = waiting_task(agents[i])) != NULL) app = apps[i];
+    if (!task && buddy_ui_pc_fresh()) {
+        const buddy_external_agent_t *gm_data = &buddy_ui_env()->stats->gemini;
+        if (gm_data->present) {
+            for (uint32_t k = 0; k < gm_data->item_count && k < 3; ++k) {
+                if (strcmp(gm_data->items[k].state, "waiting") == 0) {
+                    task = &gm_data->items[k];
+                    app = BUDDY_APP_GEMINI;
+                    break;
+                }
+            }
+        }
+    }
     char key[sizeof(ag.alert_key)] = "";
     if (task) snprintf(key, sizeof(key), "%d|%.63s|%.31s", (int)app, task->title, task->project);
     if (!task || strcmp(key, ag.alert_dismissed) != 0) ag.alert_dismissed[0] = 0;
@@ -637,11 +661,31 @@ static void refresh_alert(void)
     if (!ag.alert.page) kit_prompt_create(&ag.alert, ag.screen, alert_clicked);
     snprintf(ag.alert_key, sizeof(ag.alert_key), "%s", key);
     ag.alert_app = app;
-    const agent_copy_t *copy = app == BUDDY_APP_CLAUDE ? &claude_copy : &codex_copy;
-    lv_img_set_src(ag.alert.logo, copy->logo);
-    kit_visible(ag.alert.logo, true);
-    lv_label_set_text(ag.alert.eyebrow, BT(app == BUDDY_APP_CLAUDE ? BT_CLAUDE_CODE_NEEDS_YOU : BT_CODEX_NEEDS_YOU));
-    lv_obj_set_style_text_color(ag.alert.eyebrow, kit_color(copy->accent), 0);
+    uint32_t accent;
+    buddy_text_key_t eyebrow_key;
+    if (app == BUDDY_APP_CLAUDE) {
+        lv_img_set_src(ag.alert.logo, claude_copy.logo);
+        kit_visible(ag.alert.logo, true);
+        accent = claude_copy.accent;
+        eyebrow_key = BT_CLAUDE_CODE_NEEDS_YOU;
+    } else if (app == BUDDY_APP_CODEX) {
+        lv_img_set_src(ag.alert.logo, codex_copy.logo);
+        kit_visible(ag.alert.logo, true);
+        accent = codex_copy.accent;
+        eyebrow_key = BT_CODEX_NEEDS_YOU;
+    } else if (app == BUDDY_APP_ANTIGRAVITY) {
+        lv_img_set_src(ag.alert.logo, &buddy_logo_antigravity);
+        kit_visible(ag.alert.logo, true);
+        accent = 0x5CA9FF;
+        eyebrow_key = BT_ANTIGRAVITY_NEEDS_YOU;
+    } else {
+        lv_img_set_src(ag.alert.logo, &buddy_logo_gemini);
+        kit_visible(ag.alert.logo, true);
+        accent = 0x8AB4F8;
+        eyebrow_key = BT_GEMINI_NEEDS_YOU;
+    }
+    lv_label_set_text(ag.alert.eyebrow, BT(eyebrow_key));
+    lv_obj_set_style_text_color(ag.alert.eyebrow, kit_color(accent), 0);
     lv_label_set_text(ag.alert.title, task->title[0] ? task->title : BT(BT_IT_IS_WAITING_FOR_YOUR_PERMISSION_OR_ANSWER));
     lv_label_set_text(ag.alert.body, task->title[0] ? BT(BT_IT_IS_WAITING_FOR_YOUR_PERMISSION_OR_ANSWER) : "");
     ag.alert.rows = 0;
@@ -649,8 +693,8 @@ static void refresh_alert(void)
     kit_prompt_row(&ag.alert, BT(BT_ASKED_LABEL), asked);
     lv_label_set_text(ag.alert.secondary_label, BT(BT_NOT_NOW));
     lv_label_set_text(ag.alert.primary_label, BT(BT_SHOW_ON_PC));
-    kit_prompt_primary(ag.alert.primary, ag.alert.primary_label, copy->accent);
-    buddy_alert_scene_set(ag.alert.scene, BUDDY_ALERT_SCENE_ASK, copy->accent, NULL);
+    kit_prompt_primary(ag.alert.primary, ag.alert.primary_label, accent);
+    buddy_alert_scene_set(ag.alert.scene, BUDDY_ALERT_SCENE_ASK, accent, NULL);
     kit_prompt_layout(&ag.alert, false);
     kit_visible(ag.alert.page, true);
     buddy_ui_alert_shown(ag.alert.page, ALERT_URGENCY, BUDDY_MASCOT_THINKING);
@@ -842,7 +886,7 @@ static unsigned codex_footer(char *buffer, size_t size, bool chip) { return foot
 const buddy_app_def_t buddy_codex_app = {
     .id = BUDDY_APP_CODEX, .key = "codex",
     .name = BT_CODEX, .short_name = BT_CODEX, .description = BT_YOUR_ACCOUNT_LIMITS,
-    .sizes = BUDDY_APP_SIZE_ALL, .flags = BUDDY_APP_OFFLINE, .auto_rank = 1,
+    .sizes = BUDDY_APP_SIZE_ALL, .flags = BUDDY_APP_OFFLINE, .auto_rank = 2,
     .logo = &buddy_logo_codex,
     .create = codex_create, .layout = codex_layout, .theme = codex_theme, .show = codex_show, .settle = codex_settle,
     .update = codex_update, .update_late = codex_update_late, .connection = codex_connection, .second = codex_refresh,
@@ -875,7 +919,7 @@ static unsigned claude_footer(char *buffer, size_t size, bool chip) { return foo
 const buddy_app_def_t buddy_claude_app = {
     .id = BUDDY_APP_CLAUDE, .key = "claude",
     .name = BT_CLAUDE, .short_name = BT_CLAUDE_SHORT, .description = BT_YOUR_ACCOUNT_LIMITS,
-    .sizes = BUDDY_APP_SIZE_ALL, .flags = BUDDY_APP_OFFLINE, .auto_rank = 2,
+    .sizes = BUDDY_APP_SIZE_ALL, .flags = BUDDY_APP_OFFLINE, .auto_rank = 3,
     .logo = &buddy_logo_claude,
     .create = claude_create, .layout = claude_layout, .theme = claude_theme, .show = claude_show, .settle = claude_settle,
     .update = claude_update, .second = claude_refresh,

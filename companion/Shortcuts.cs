@@ -118,12 +118,170 @@ public static class ShortcutArt
 // Characters the display's fonts can draw (firmware/main/language/font_coverage.json).
 public static class DisplayGlyphs
 {
+    private const uint LCMAP_SIMPLIFIED_CHINESE = 0x02000000;
     private static readonly Lazy<HashSet<int>> coverage = new(() =>
     {
         using var stream = typeof(DisplayGlyphs).Assembly.GetManifestResourceStream("ClawPal.FontCoverage") ?? throw new InvalidOperationException("Font coverage is missing.");
         return JsonSerializer.Deserialize<int[]>(stream)!.ToHashSet();
     });
+
+    // Context-sensitive Traditional -> Simplified and common Japanese Shinjitai fallbacks
+    // for glyphs that Windows LCMapStringEx skips or leaves unmapped.
+    private static readonly Dictionary<int, string> VariantFallback = new()
+    {
+        ['後'] = "后", ['麼'] = "么", ['麽'] = "么", ['於'] = "于", ['彷'] = "仿", ['綑'] = "捆",
+        ['裡'] = "里", ['裏'] = "里", ['臺'] = "台", ['颱'] = "台", ['為'] = "为", ['發'] = "发",
+        ['髮'] = "发", ['復'] = "复", ['麵'] = "面", ['麪'] = "面", ['幹'] = "干", ['鍾'] = "钟",
+        ['鐘'] = "钟", ['雲'] = "云", ['鬆'] = "松", ['準'] = "准", ['製'] = "制", ['餘'] = "余",
+        ['隻'] = "只", ['歷'] = "历", ['曆'] = "历", ['沖'] = "冲", ['劃'] = "划", ['憑'] = "凭",
+        ['曬'] = "晒", ['捨'] = "舍", ['範'] = "范", ['緻'] = "致", ['籤'] = "签", ['鬱'] = "郁",
+        ['採'] = "采", ['遊'] = "游", ['捲'] = "卷", ['迴'] = "回", ['啓'] = "启", ['啟'] = "启",
+        ['夥'] = "伙", ['穀'] = "谷", ['藉'] = "借", ['闆'] = "板", ['錶'] = "表", ['髒'] = "脏",
+        ['醜'] = "丑", ['鬥'] = "斗", ['鬚'] = "须", ['蘋'] = "苹", ['藥'] = "药", ['嚐'] = "尝",
+        ['嘆'] = "叹", ['佈'] = "布", ['註'] = "注", ['佔'] = "占", ['嚮'] = "向", ['昇'] = "升",
+        ['樑'] = "梁", ['託'] = "托", ['彆'] = "别", ['噁'] = "恶", ['剋'] = "克", ['儘'] = "尽",
+        ['唸'] = "念", ['矇'] = "蒙", ['妳'] = "你", ['牠'] = "它", ['著'] = "着", ['綫'] = "线",
+        ['羣'] = "群", ['峯'] = "峰", ['衆'] = "众", ['艷'] = "艳", ['閒'] = "闲", ['衛'] = "卫",
+        ['願'] = "愿", ['響'] = "响", ['係'] = "系", ['個'] = "个", ['們'] = "们", ['來'] = "来",
+        ['開'] = "开", ['還'] = "还", ['當'] = "当", ['給'] = "给", ['這'] = "这", ['對'] = "对",
+        ['會'] = "会", ['時'] = "时", ['擁'] = "拥", ['遠'] = "远", ['說'] = "说", ['誰'] = "谁",
+        ['間'] = "间", ['別'] = "别", ['過'] = "过", ['頭'] = "头", ['緊'] = "紧", ['終'] = "终",
+        ['雙'] = "双", ['見'] = "见", ['車'] = "车", ['轉'] = "转", ['結'] = "结", ['難'] = "难",
+        ['傷'] = "伤", ['沒'] = "没", ['絕'] = "绝", ['無'] = "无", ['淚'] = "泪", ['溫'] = "温",
+        ['讓'] = "让", ['種'] = "种", ['場'] = "场", ['現'] = "现", ['卻'] = "却", ['隨'] = "随",
+        ['請'] = "请", ['變'] = "变", ['離'] = "离", ['幾'] = "几", ['謝'] = "谢", ['賓'] = "宾",
+        ['選'] = "选", ['樣'] = "样", ['將'] = "将", ['寫'] = "写", ['張'] = "张", ['憶'] = "忆",
+        ['牽'] = "牵", ['從'] = "从", ['問'] = "问", ['塵'] = "尘", ['緣'] = "缘", ['敵'] = "敌",
+        ['紅'] = "红", ['観'] = "观", ['関'] = "关", ['経'] = "经", ['験'] = "验", ['厳'] = "严",
+        ['険'] = "险", ['検'] = "检", ['権'] = "权", ['県'] = "县", ['剣'] = "剑", ['圏'] = "圈",
+        ['黒'] = "黑", ['済'] = "济", ['歳'] = "岁", ['雑'] = "杂", ['惨'] = "惨", ['残'] = "残",
+        ['糸'] = "丝", ['児'] = "儿", ['辞'] = "辞", ['湿'] = "湿", ['釈'] = "释", ['従'] = "从",
+        ['縦'] = "纵", ['獣'] = "兽", ['処'] = "处", ['緒'] = "绪", ['叙'] = "叙", ['条'] = "条",
+        ['浄'] = "净", ['乗'] = "乘", ['剰'] = "剩", ['壌'] = "壤", ['醸'] = "酿", ['触'] = "触",
+        ['寝'] = "寝", ['慎'] = "慎", ['尽'] = "尽", ['図'] = "图", ['粋'] = "粹", ['酔'] = "醉",
+        ['随'] = "随", ['髄'] = "髓", ['数'] = "数", ['枢'] = "枢", ['瀬'] = "濑", ['声'] = "声",
+        ['斉'] = "齐", ['静'] = "静", ['摂'] = "摄", ['節'] = "节", ['専'] = "专", ['戦'] = "战",
+        ['浅'] = "浅", ['潜'] = "潜", ['繊'] = "纤", ['践'] = "践", ['銭'] = "钱", ['禅'] = "禅",
+        ['壮'] = "壮", ['争'] = "争", ['荘'] = "庄", ['捜'] = "搜", ['挿'] = "插", ['巣'] = "巢",
+        ['曽'] = "曾", ['痩'] = "瘦", ['装'] = "装", ['層'] = "层", ['総'] = "总", ['増'] = "增",
+        ['臓'] = "脏", ['蔵'] = "藏", ['贈'] = "赠", ['属'] = "属", ['続'] = "续", ['堕'] = "堕",
+        ['対'] = "对", ['体'] = "体", ['帯'] = "带", ['滞'] = "滞", ['滝'] = "泷", ['択'] = "择",
+        ['沢'] = "泽", ['単'] = "单", ['担'] = "担", ['胆'] = "胆", ['団'] = "团", ['弾'] = "弹",
+        ['断'] = "断", ['談'] = "谈", ['値'] = "值", ['遅'] = "迟", ['昼'] = "昼", ['虫'] = "虫",
+        ['鋳'] = "铸", ['庁'] = "厅", ['聴'] = "听", ['鎮'] = "镇", ['墜'] = "坠", ['逓'] = "递",
+        ['鉄'] = "铁", ['転'] = "转", ['点'] = "点", ['党'] = "党", ['盗'] = "盗", ['灯'] = "灯",
+        ['当'] = "当", ['闘'] = "斗", ['独'] = "独", ['弐'] = "贰", ['脳'] = "脑", ['覇'] = "霸",
+        ['廃'] = "废", ['拝'] = "拜", ['麦'] = "麦", ['抜'] = "拔", ['罰'] = "罚", ['晩'] = "晚",
+        ['蛮'] = "蛮", ['頻'] = "频", ['膚'] = "肤", ['譜'] = "谱", ['仏'] = "佛",
+        ['払'] = "拂", ['弁'] = "辩", ['舗'] = "铺", ['穂'] = "穗", ['宝'] = "宝", ['豊'] = "丰",
+        ['没'] = "没", ['翻'] = "翻", ['万'] = "万", ['満'] = "满", ['黙'] = "默", ['与'] = "与",
+        ['様'] = "样", ['謡'] = "谣", ['来'] = "来", ['頼'] = "赖", ['乱'] = "乱", ['覧'] = "览",
+        ['龍'] = "龙", ['両'] = "两", ['猟'] = "猎", ['緑'] = "绿", ['塁'] = "垒", ['類'] = "类",
+        ['励'] = "励", ['礼'] = "礼", ['隷'] = "隶", ['霊'] = "灵", ['齢'] = "龄", ['練'] = "练",
+        ['錬'] = "炼", ['炉'] = "炉", ['労'] = "劳", ['楼'] = "楼", ['録'] = "录", ['湾'] = "湾",
+        ['～'] = "~", ['・'] = "·", ['—'] = "-", ['’'] = "'", ['‘'] = "'", ['”'] = "\"", ['“'] = "\"",
+    };
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int LCMapStringEx(string lpLocaleName, uint dwMapFlags, string lpSrcStr, int cchSrc, System.Text.StringBuilder? lpDestStr, int cchDest, IntPtr lpVersionInformation, IntPtr lpReserved, IntPtr sortHandle);
+
+    private static string? ToSimplifiedChar(string ch)
+    {
+        try
+        {
+            int len = LCMapStringEx("zh-CN", LCMAP_SIMPLIFIED_CHINESE, ch, ch.Length, null, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            if (len <= 0) return null;
+            var sb = new System.Text.StringBuilder(len);
+            int written = LCMapStringEx("zh-CN", LCMAP_SIMPLIFIED_CHINESE, ch, ch.Length, sb, len, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            return written > 0 ? sb.ToString() : null;
+        }
+        catch { return null; }
+    }
+
+    public static bool CoversRune(int value) => coverage.Value.Contains(value);
     public static bool Covers(string text) => text.EnumerateRunes().All(r => coverage.Value.Contains(r.Value));
+
+    // Converts Traditional/Shinjitai CJK ideographs to Simplified Chinese even when the source
+    // glyph is already present in the display's font coverage (used for search normalization).
+    public static string ToSimplifiedText(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        var builder = new StringBuilder(text.Length);
+        foreach (var rune in text.Normalize(NormalizationForm.FormC).EnumerateRunes())
+        {
+            int v = rune.Value;
+            string raw = rune.ToString();
+            if (v is (>= 0x3400 and <= 0x9FFF) or (>= 0xF900 and <= 0xFAFF))
+            {
+                if (VariantFallback.TryGetValue(v, out var mapped) && mapped.Length > 0 && mapped != raw)
+                {
+                    builder.Append(mapped);
+                    continue;
+                }
+                string? simplified = ToSimplifiedChar(raw);
+                if (simplified is not null && simplified.Length > 0 && simplified != raw)
+                {
+                    builder.Append(simplified);
+                    continue;
+                }
+            }
+            builder.Append(raw);
+        }
+        return builder.ToString();
+    }
+
+    // Normalizes text to glyphs present in the display's font while preserving natively covered
+    // Simplified Chinese, Japanese Kana, Cantonese, and poetic Kanji verbatim.
+    public static string FitForDisplay(string text, bool replaceUnknownWithDot = false)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        var builder = new StringBuilder(text.Length);
+        bool lastWasDot = false;
+        foreach (var rune in text.Normalize(NormalizationForm.FormC).EnumerateRunes())
+        {
+            int v = rune.Value;
+            if (v is 0x200B or 0x200C or 0x200D or 0xFE0E or 0xFE0F or 0xFEFF) continue;
+            if (v == 0x3000) { builder.Append(' '); lastWasDot = false; continue; }
+            if (CoversRune(v)) { builder.Append(rune.ToString()); lastWasDot = false; continue; }
+            if (VariantFallback.TryGetValue(v, out var mapped) && Covers(mapped))
+            {
+                builder.Append(mapped); lastWasDot = false; continue;
+            }
+            string raw = rune.ToString();
+            string? simplified = ToSimplifiedChar(raw);
+            if (simplified is not null && simplified != raw && Covers(simplified))
+            {
+                builder.Append(simplified); lastWasDot = false; continue;
+            }
+            if (replaceUnknownWithDot)
+            {
+                if (!lastWasDot) { builder.Append('·'); lastWasDot = true; }
+            }
+            else
+            {
+                builder.Append(raw); lastWasDot = false;
+            }
+        }
+        return builder.ToString();
+    }
+
+    // For lyric lines: maps Traditional/Shinjitai variants, then replaces isolated rare glyphs with '·'
+    // ONLY when at least half of the line's visible characters are supported. Purely unsupported scripts
+    // (Korean, Arabic, Cyrillic, etc.) stay unreplaced so ForDisplay still reports Unsupported.
+    public static string FitLineForDisplay(string line)
+    {
+        string fitted = FitForDisplay(line, replaceUnknownWithDot: false);
+        int total = 0, uncovered = 0;
+        foreach (var rune in fitted.EnumerateRunes())
+        {
+            if (Rune.IsWhiteSpace(rune)) continue;
+            total++;
+            if (!CoversRune(rune.Value)) uncovered++;
+        }
+        if (uncovered == 0) return fitted;
+        if (uncovered * 2 <= total) return FitForDisplay(line, replaceUnknownWithDot: true);
+        return fitted;
+    }
 }
 
 public sealed record ShortcutTile(int Slot, string Action, string Label = "", string Icon = "", string Color = "",

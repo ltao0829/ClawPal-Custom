@@ -414,6 +414,26 @@ internal sealed class SetupForm : ClawWindow
             var confirm = p.Add(new ClawCard());
             confirm.Add(boardConfirmed, 4); confirm.Add(Note(L.Text("usb_confirms_the_chip_and_flash_check_the_exact")));
             var restore = new ClawButton { Text = L.Text("restore_a_backup") }; restore.Click += async (_, _) => await Restore();
+            var pairWireless = new ClawButton { Text = "无线配对已有板子（免 USB）", Primary = true };
+            pairWireless.Click += (_, _) =>
+            {
+                using var dlg = new WirelessPairDialog();
+                if (dlg.ShowDialog(this) == DialogResult.OK && dlg.Result is { } res)
+                {
+                    config.BoardId = res.BoardId;
+                    config.PairValue(res.Token, res.DeviceId);
+                    config.LastAddress = res.Address;
+                    config.SetupComplete = true;
+                    config.Save();
+                    connection.SetPaused(false);
+                    status.Text = "无线配对成功，正在连接...";
+                    crab.State = "happy";
+                    OpenSettings?.Invoke();
+                    Hide();
+                }
+            };
+            var wirelessCard = p.Add(new ClawSection("已装好固件？直接无线配对", "如果板子已配好 Wi-Fi，在板子右上角点击 Wi-Fi/连接状态 →「+ 无线配对」，即可免插 USB 添加这台电脑。"));
+            wirelessCard.Add(Row(0, (pairWireless, 260)));
             var recovery = p.Add(new ClawSection(L.Text("restore_backup_title"), L.Text("restore_backup_hint"))); recovery.Add(Row(0, (restore, 220)));
             UpdateContinue();
         }
