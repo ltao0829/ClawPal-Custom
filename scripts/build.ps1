@@ -26,7 +26,11 @@ if ($LASTEXITCODE -ne 0) { throw 'License bundle preparation failed' }
 $board = Get-Content (Join-Path $payload 'board.json') -Raw | ConvertFrom-Json
 if ((Get-FileHash $tool).Hash -ne $board.ToolSha256) { throw 'Flashing tool checksum mismatch' }
 $catalog=Get-Content -LiteralPath (Join-Path $repo 'boards/catalog.json') -Raw | ConvertFrom-Json
-foreach($model in $catalog.Boards){
+$flashMb=if($env:CLAWPAL_FLASH_MB){[int]$env:CLAWPAL_FLASH_MB}else{0}
+if($env:CLAWPAL_FLASH_MB -and $flashMb -le 0){throw 'CLAWPAL_FLASH_MB must be a positive integer'}
+$boards=if($flashMb -gt 0){@($catalog.Boards | Where-Object {$_.FlashBytes -eq ($flashMb * 1048576L)})}else{@($catalog.Boards)}
+if($boards.Count -eq 0){throw ('No boards match CLAWPAL_FLASH_MB='+$env:CLAWPAL_FLASH_MB)}
+foreach($model in $boards){
     $profile=Get-Content -LiteralPath (Join-Path $payload ('boards/'+$model.Id+'.json')) -Raw | ConvertFrom-Json
     if($profile.Id -ne $model.Id -or $profile.Version -ne $board.Version -or $profile.FlashBytes -ne $model.FlashBytes){throw 'Incomplete or mixed-version board bundle; build firmware with -All'}
     if($profile.ToolSha256 -ne $board.ToolSha256){throw 'Inconsistent flash tool checksum'}

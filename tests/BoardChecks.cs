@@ -41,9 +41,14 @@ internal static class BoardChecks
         Reject(()=>GithubFirmware.SelectRelease(JsonSerializer.Serialize(releases[0],DeviceSettingsClient.Json),models[1].Id),"Legacy release never targets an experimental board");
         var future=releases[0] with{Board="future-hardware",Firmware=releases[0].Firmware with{File="clawpal-future.bin"}};
         Check(GithubFirmware.SelectRelease(Manifest(releases.Append(future)),BoardCatalog.DefaultId).Board==BoardCatalog.DefaultId,"Future board additions do not break existing users' update checks");
+        var flashEnv=Environment.GetEnvironmentVariable("CLAWPAL_FLASH_MB")?.Trim();
+        long? flashBytes=string.IsNullOrEmpty(flashEnv)?null:long.Parse(flashEnv)*1048576L;
+        if(flashBytes is <=0)throw new Exception("CLAWPAL_FLASH_MB must be a positive integer");
+        var payloadModels=flashBytes is null?models.ToArray():models.Where(b=>b.FlashBytes==flashBytes.Value).ToArray();
+        if(payloadModels.Length==0)throw new Exception("No boards match CLAWPAL_FLASH_MB="+flashEnv);
         using(var stream=typeof(Installer).Assembly.GetManifestResourceStream("ClawPal.Payload")!)
         using(var zip=new ZipArchive(stream)){
-            foreach(var board in models){
+            foreach(var board in payloadModels){
                 using var entry=zip.GetEntry("boards/"+board.Id+".json")!.Open();
                 var profile=JsonSerializer.Deserialize<BoardProfile>(entry)!;
                 Check(profile.Id==board.Id&&profile.Version==typeof(Installer).Assembly.GetName().Version!.ToString(3)&&profile.FlashBytes==board.FlashBytes,"Bundled profile matches selected hardware: "+board.Id);

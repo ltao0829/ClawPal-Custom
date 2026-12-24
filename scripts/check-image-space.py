@@ -10,6 +10,7 @@ Runs in the firmware builds (build-firmware.py through package-firmware.py), aft
 and before packaging a release (package-release.ps1)."""
 import argparse
 import json
+import os
 import pathlib
 import sys
 
@@ -41,7 +42,15 @@ def main():
         manifest = json.loads((args.dist / "clawpal-release.json").read_text(encoding="utf-8-sig"))
         rows = [(row["board"], args.dist / row["firmware"]["file"]) for row in manifest["boards"]]
     else:
-        for board in models:
+        flash_env = os.environ.get("CLAWPAL_FLASH_MB", "").strip()
+        flash_bytes = int(flash_env) * 1048576 if flash_env else None
+        if flash_bytes is not None and flash_bytes <= 0:
+            sys.exit("CLAWPAL_FLASH_MB must be a positive integer")
+        selected = [b for b in models.values() if flash_bytes is None or b["FlashBytes"] == flash_bytes]
+        if not selected:
+            sys.exit(f"No boards match CLAWPAL_FLASH_MB={flash_env}")
+        for model in selected:
+            board = model["Id"]
             profile = json.loads((ROOT / "payload/boards" / f"{board}.json").read_text(encoding="utf-8"))
             part = next(p for p in profile["Parts"] if p["File"].endswith("/clawpal.bin"))
             rows.append((board, ROOT / "payload" / part["File"]))

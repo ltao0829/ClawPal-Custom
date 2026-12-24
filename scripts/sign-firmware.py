@@ -49,7 +49,14 @@ def sign_payload(key: Path, digest: str):
     # CI signs the packaged payload in its own job, so the build job never sees the key.
     # Signing changes the image bytes; the board profiles carry their new SHA-256.
     catalog = json.loads((ROOT / 'boards/catalog.json').read_text(encoding='utf-8'))
-    for model in catalog['Boards']:
+    flash_env = os.environ.get('CLAWPAL_FLASH_MB', '').strip()
+    flash_bytes = int(flash_env) * 1048576 if flash_env else None
+    if flash_bytes is not None and flash_bytes <= 0:
+        sys.exit('CLAWPAL_FLASH_MB must be a positive integer')
+    models = [m for m in catalog['Boards'] if flash_bytes is None or m['FlashBytes'] == flash_bytes]
+    if not models:
+        sys.exit(f'No boards match CLAWPAL_FLASH_MB={flash_env}')
+    for model in models:
         profile_file = ROOT / 'payload/boards' / f"{model['Id']}.json"
         profile = json.loads(profile_file.read_text(encoding='utf-8'))
         parts = [p for p in profile['Parts'] if p['File'].endswith('/clawpal.bin')]

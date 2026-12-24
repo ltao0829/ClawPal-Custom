@@ -12,6 +12,10 @@ on:
         default: false
 permissions:
   contents: read
+env:
+  # Full GB2312-L1 + Kana + Cantonese fonts make clawpal.bin 3.5 MB (0x380000),
+  # fitting 16 MB flash boards (0x3f0000 OTA) while overflowing 8 MB (0x300000 OTA).
+  CLAWPAL_FLASH_MB: '16'
 jobs:
   firmware:
     runs-on: ubuntu-latest

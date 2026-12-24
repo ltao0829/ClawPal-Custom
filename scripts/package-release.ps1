@@ -13,7 +13,11 @@ New-Item -ItemType Directory -Path $dist -Force | Out-Null
 # 0.16.0: display settings schema 14 names apps by key; older PC apps cannot read it.
 $minCompanion=if([version]$default.Version -ge [version]'0.16.0'){'0.16.0'}elseif([version]$default.Version -ge [version]'0.15.0'){'0.15.0'}elseif([version]$default.Version -ge [version]'0.14.0'){'0.14.0'}elseif([version]$default.Version -ge [version]'0.13.0'){'0.13.0'}elseif([version]$default.Version -ge [version]'0.11.0'){'0.11.0'}elseif([version]$default.Version -ge [version]'0.10.0'){'0.10.0'}else{'0.9.0'}
 $releases=@()
-foreach($model in $catalog.Boards){
+$flashMb=if($env:CLAWPAL_FLASH_MB){[int]$env:CLAWPAL_FLASH_MB}else{0}
+if($env:CLAWPAL_FLASH_MB -and $flashMb -le 0){throw 'CLAWPAL_FLASH_MB must be a positive integer'}
+$boards=if($flashMb -gt 0){@($catalog.Boards | Where-Object {$_.FlashBytes -eq ($flashMb * 1048576L)})}else{@($catalog.Boards)}
+if($boards.Count -eq 0){throw ('No boards match CLAWPAL_FLASH_MB='+$env:CLAWPAL_FLASH_MB)}
+foreach($model in $boards){
  $board=Get-Content -LiteralPath (Join-Path $repo ('payload/boards/'+$model.Id+'.json')) -Raw | ConvertFrom-Json
  if($board.Id -ne $model.Id -or $board.Version -ne $default.Version){throw 'Missing or stale board firmware'}
  $part=@($board.Parts | Where-Object { $_.File.EndsWith('/clawpal.bin') })

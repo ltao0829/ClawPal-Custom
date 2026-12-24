@@ -8,8 +8,14 @@ p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group();g.add_argument('-
 # sign only when CLAWPAL_SIGNING_KEY is set. Displays refuse to start unsigned firmware (it checks
 # Wi-Fi updates against its own signature), so unsigned builds are for the simulator and size checks.
 sign=bool(os.environ.get('CLAWPAL_SIGNING_KEY'))
-ids=[b['Id'] for b in catalog['Boards']];selected=ids if args.all else [args.board]
-if any(b not in ids for b in selected):p.error('Unknown exact board ID')
+all_ids=[b['Id'] for b in catalog['Boards']]
+flash_env=os.environ.get('CLAWPAL_FLASH_MB','').strip()
+flash_bytes=int(flash_env)*1048576 if flash_env else None
+if flash_bytes is not None and flash_bytes<=0:raise SystemExit('CLAWPAL_FLASH_MB must be a positive integer')
+ids=[b['Id'] for b in catalog['Boards'] if flash_bytes is None or b['FlashBytes']==flash_bytes]
+if not ids:raise SystemExit(f'No boards match CLAWPAL_FLASH_MB={flash_env}')
+selected=ids if args.all else [args.board]
+if any(b not in all_ids for b in selected):p.error('Unknown exact board ID')
 idf=Path(os.environ['IDF_PATH'])/'tools/idf.py';os.environ['IDF_COMPONENT_MANAGER']='0'
 subprocess.run([sys.executable,str(root/'scripts/generate-boards.py'),'--check'],check=True)
 subprocess.run([sys.executable,str(root/'scripts/generate_languages.py'),'--check'],check=True)
