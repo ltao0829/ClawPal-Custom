@@ -47,7 +47,7 @@ static const home_quotes_t quotes[BUDDY_MASCOT_STATE_COUNT] = {
 
 static struct {
     lv_obj_t *page, *time, *date, *crab, *greeting, *wifi, *rows_end;
-    lv_obj_t *pet_badge, *break_bar, *break_text, *break_btn;
+    lv_obj_t *pet_badge;
     lv_obj_t *statuses[BUDDY_APPS_MAX], *rows[BUDDY_APPS_MAX], *titles[BUDDY_APPS_MAX];
     /* Rows that draw something live (Weather's conditions) are redrawn with each refresh. */
     lv_obj_t *live_icons[4];
@@ -61,8 +61,7 @@ static struct {
     buddy_mascot_state_t activity_state;
     const char *activity_caption, *music_caption;
     uint8_t last_quotes[BUDDY_MASCOT_STATE_COUNT];
-    bool reacting, connected, wifi_ready, music_open, codex_working, break_due, break_ack;
-    uint32_t active_min;
+    bool reacting, connected, wifi_ready, music_open, codex_working;
 } home;
 
 static void set_text(lv_obj_t *obj, const char *text);
@@ -82,15 +81,6 @@ static void refresh_pet_badge(void)
     snprintf(buf, sizeof(buf), "Lv.%lu %s · %lum · %lu", (unsigned long)snap.level,
              pet_level_title(snap.level), (unsigned long)snap.today_focus_min, (unsigned long)snap.taps);
     set_text(home.pet_badge, buf);
-}
-
-static void break_rested_clicked(lv_event_t *event)
-{
-    (void)event;
-    home.break_ack = true;
-    home.break_due = false;
-    if (home.break_bar) lv_obj_add_flag(home.break_bar, LV_OBJ_FLAG_HIDDEN);
-    if (buddy_ui_env()->send) buddy_ui_env()->send("pet_rested", 0);
 }
 
 static lv_obj_t *plain(lv_obj_t *parent, int x, int y, int w, int h)
@@ -264,23 +254,6 @@ lv_obj_t *buddy_home_create(lv_obj_t *screen)
         home.pet_badge = label(home.page, "", 20, 152, 415, &buddy_language_font_14, HOME_SECONDARY);
         lv_obj_set_style_text_align(home.pet_badge, LV_TEXT_ALIGN_CENTER, 0);
         refresh_pet_badge();
-        /* Gentle hydration / stretch reminder bar (only shown when PC reports break_due). */
-        home.break_bar = plain(home.page, 20, 356, 406, 36);
-        lv_obj_set_style_bg_color(home.break_bar, lv_color_hex(BUDDY_COLOR_SURFACE), 0);
-        lv_obj_set_style_bg_opa(home.break_bar, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(home.break_bar, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
-        lv_obj_set_style_border_width(home.break_bar, 1, 0);
-        lv_obj_set_style_border_color(home.break_bar, lv_color_hex(HOME_ACCENT), 0);
-        home.break_text = label(home.break_bar, "", 12, 8, 300, &buddy_language_font_14, HOME_INK);
-        home.break_btn = plain(home.break_bar, 320, 4, 78, 28);
-        lv_obj_add_flag(home.break_btn, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_style_bg_color(home.break_btn, lv_color_hex(HOME_ACCENT), 0);
-        lv_obj_set_style_bg_opa(home.break_btn, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(home.break_btn, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
-        lv_obj_t *bl = label(home.break_btn, BT(BT_PET_RESTED_BTN), 0, 5, 78, &buddy_language_font_14, HOME_BG);
-        lv_obj_set_style_text_align(bl, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_add_event_cb(home.break_btn, break_rested_clicked, LV_EVENT_CLICKED, NULL);
-        lv_obj_add_flag(home.break_bar, LV_OBJ_FLAG_HIDDEN);
     }
     lv_obj_t *seam = plain(home.page, 441, 60, 1, 358);
     lv_obj_set_style_bg_color(seam, lv_color_hex(HOME_SEAM), 0); lv_obj_set_style_bg_opa(seam, LV_OPA_COVER, 0);
@@ -402,20 +375,6 @@ void buddy_home_refresh(void)
         if (music_open) home.music_caption = random_caption(BUDDY_MASCOT_MUSIC);
         if (!home.reacting) show_activity_caption();
     }
-    bool raw_break = connected && stats && stats->break_due;
-    if (!raw_break) home.break_ack = false;
-    home.break_due = raw_break && !home.break_ack;
-    home.active_min = (connected && stats) ? stats->active_minutes : 0;
-    if (home.break_bar) {
-        if (home.break_due) {
-            char bmsg[96];
-            snprintf(bmsg, sizeof(bmsg), BT(BT_PET_BREAK_REMINDER), (unsigned long)(home.active_min ? home.active_min : 60));
-            set_text(home.break_text, bmsg);
-            lv_obj_clear_flag(home.break_bar, LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_add_flag(home.break_bar, LV_OBJ_FLAG_HIDDEN);
-        }
-    }
     refresh_pet_badge();
     if (!home.reacting) {
         buddy_pet_snapshot_t snap;
@@ -511,7 +470,7 @@ void buddy_home_tick(void)
     buddy_pet_get(&pet_snap);
     buddy_mascot_state_t state = home.reacting ? BUDDY_MASCOT_HAPPY :
         buddy_ui_env()->pc_away ? BUDDY_MASCOT_SLEEPING :
-        home.break_due ? BUDDY_MASCOT_THINKING :
+        buddy_ui_break_active() ? BUDDY_MASCOT_THINKING :
         (pet_snap.pomo_mode && pet_snap.pomo_running) ? (pet_snap.pomo_phase == BUDDY_POMO_FOCUS ? BUDDY_MASCOT_WORKING : BUDDY_MASCOT_SLEEPING) :
         home.codex_working ? BUDDY_MASCOT_TYPING :
         home.music_open ? BUDDY_MASCOT_MUSIC : home.activity_state;

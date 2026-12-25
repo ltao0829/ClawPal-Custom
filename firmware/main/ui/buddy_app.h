@@ -201,6 +201,8 @@ void buddy_ui_show_app(unsigned id);
 void buddy_ui_leave_app(unsigned id);
 /* Whether any app holds the screen (no app opens by itself meanwhile). */
 bool buddy_ui_screen_held(void);
+/* Whether the global sedentary/break reminder is currently active (not yet rested/snoozed). */
+bool buddy_ui_break_active(void);
 /* An app's status changed: refresh its Apps tile (Home reads statuses on its own refresh). */
 void buddy_ui_refresh_status(void);
 void buddy_ui_refresh_footer(void);

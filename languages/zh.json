@@ -884,7 +884,7 @@
     "standby_interval_60s": "1 分钟",
     "standby_interval_300s": "5 分钟",
     "break_reminder_label": "久坐喝水提醒",
-    "break_reminder_note": "连续使用电脑达到设定时长后，由首页小螃蟹温和提示起身喝水远眺。",
+    "break_reminder_note": "连续使用电脑达到设定时长后，在屏幕顶部全局悬浮提示起身喝水远眺（任意页面均可见）。",
     "break_reminder_off": "关闭",
     "break_reminder_min": "{0} 分钟"
   },

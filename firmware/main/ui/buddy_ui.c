@@ -39,6 +39,7 @@
 #define CONFIRM_TIMEOUT_MS 60000U
 #define INSTALL_FAILURE_MS 12000U
 #define APP_TRANSITION_MS 1000U
+#define BREAK_SNOOZE_MS (10U * 60U * 1000U)
 
 static struct {
     lv_obj_t *screen;
@@ -110,6 +111,10 @@ static struct {
     bool have_stats;
     uint32_t last_stats_tick;
     uint32_t manual_nav_tick, last_context_seq;
+    /* Global sedentary/break reminder banner shown above any app page. */
+    lv_obj_t *break_banner, *break_text, *break_snooze_btn, *break_snooze_label, *break_rested_btn, *break_rested_label;
+    bool break_ack, break_snoozed, break_visible;
+    uint32_t break_snooze_tick;
     lv_timer_t *history_timer, *mascot_timer;
 } ui;
 
@@ -124,6 +129,7 @@ static bool music_connected(void);
 static void refresh_app_cards(void);
 static void animate_destination(void);
 static void raise_overlays(void);
+static void refresh_break_banner(void);
 
 /* A PC that is connected and not locked or asleep. */
 static bool pc_live(void)
@@ -138,6 +144,7 @@ static void dismiss_startup(void)
     ui.startup = NULL;
     ui.startup_mascot = NULL;
     lv_img_cache_invalidate_src(&ui.startup_frame);
+    refresh_break_banner();
 }
 
 static buddy_settings_t view_settings = {.apps_off = "printer,pins", .offline_app = "clock", .weather_enabled = true, .dim_behavior = 1, .dim_after_seconds = 60, .dim_brightness = 40, .night_enabled = true, .night_start = 1, .night_end = 10};
@@ -198,6 +205,11 @@ bool buddy_ui_screen_held(void)
     return false;
 }
 
+bool buddy_ui_break_active(void)
+{
+    return music_connected() && !ui.pc_away && ui.stats.break_due && !ui.break_ack && !ui.break_snoozed;
+}
+
 /* Whether the app may open by itself over the one that is open now. */
 static bool may_open_over(const buddy_app_def_t *def)
 {
@@ -226,6 +238,7 @@ static void close_about(lv_event_t *event)
 {
     (void)event;
     kit_visible(ui.about_page, false);
+    refresh_break_banner();
 }
 
 static void open_about(lv_event_t *event)
@@ -265,6 +278,7 @@ static void open_about(lv_event_t *event)
     snprintf(version, sizeof(version), "ClawPal %s", esp_app_get_description()->version);
     lv_label_set_text(ui.about_version, version);
     kit_visible(ui.about_page, true);
+    refresh_break_banner();
     lv_obj_move_foreground(ui.about_page);
     // The case frames every surface; the wake/dim overlay stays above it all.
     if (ui.case_frame) lv_obj_move_foreground(ui.case_frame);
@@ -461,6 +475,7 @@ static void mascot_tick(lv_timer_t *timer)
         refresh_visibility();
     }
     maybe_auto_app();
+    refresh_break_banner();
     EACH_APP(def) if (def->animate) def->animate();
     refresh_app_cards();
     /* The approval's time runs out visibly. */
@@ -518,6 +533,7 @@ static void refresh_visibility(void)
     if (!ui.menu_open) for (unsigned i = 0; i < BUDDY_APPS_MAX; ++i) if (ui.app_rows[i]) buddy_ui_motion_cancel(ui.app_rows[i]);
     chooser_layout();
     refresh_app_cards();
+    refresh_break_banner();
     refresh_display_power();
 }
 
@@ -1056,6 +1072,7 @@ void buddy_ui_set_connection(buddy_connection_state_t state, const char *ssid,
     set_string(ui.ip, sizeof(ui.ip), ip);
     set_string(ui.message, sizeof(ui.message), detail);
     EACH_APP(def) if (def->connection) def->connection(state);
+    refresh_break_banner();
     refresh_connection();
 }
 
@@ -1099,6 +1116,7 @@ void buddy_ui_update_stats(const buddy_stats_t *stats)
         }
     }
     EACH_APP(def) if (def->update_late) def->update_late();
+    refresh_break_banner();
     refresh_footer();
     refresh_visibility();
 }
@@ -1144,6 +1162,7 @@ void buddy_ui_apply_settings(const buddy_settings_t *settings)
     EACH_APP(def) if (def->settings) def->settings(settings, app_enabled((buddy_app_t)def->id));
     if (!app_enabled(ui.active_app)) activate_app(BUDDY_APP_HOME, false);
     buddy_ui_set_weather(&ui.weather); refresh_app_cards();
+    refresh_break_banner();
     refresh_visibility(); refresh_connection(); refresh_footer();
 }
 
@@ -1173,9 +1192,141 @@ void buddy_ui_begin_restart(void)
 
 /* ---- Full-screen overlays: the approval prompt, app alerts and the install screen ---- */
 
+static void break_rested_clicked(lv_event_t *event)
+{
+    (void)event;
+    ui.break_ack = true;
+    ui.break_snoozed = false;
+    refresh_break_banner();
+    if (ui.music_control_callback) ui.music_control_callback("pet_rested", 0);
+}
+
+static void break_snooze_clicked(lv_event_t *event)
+{
+    (void)event;
+    ui.break_snoozed = true;
+    ui.break_snooze_tick = lv_tick_get();
+    refresh_break_banner();
+}
+
+static void create_break_banner(void)
+{
+    const int w = BOARD_DISPLAY_WIDTH, h = BOARD_DISPLAY_HEIGHT;
+    const bool wide = w >= 800, tiny = h < 400;
+    const int frame = buddy_theme_frame();
+    const int bw = wide ? 660 : tiny ? w - 16 : w - 24;
+    const int bx = wide ? (w - bw) / 2 : tiny ? 8 : 12;
+    const int by = frame + (wide ? 10 : tiny ? 6 : 8);
+    const int bh = wide ? 48 : tiny ? 42 : 46;
+
+    ui.break_banner = kit_box(ui.screen, bx, by, bw, bh);
+    lv_obj_add_flag(ui.break_banner, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(ui.break_banner, kit_color(BUDDY_COLOR_SURFACE), 0);
+    lv_obj_set_style_bg_opa(ui.break_banner, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(ui.break_banner, buddy_theme_round(wide ? 14 : 12), 0);
+    lv_obj_set_style_border_width(ui.break_banner, 2, 0);
+    lv_obj_set_style_border_color(ui.break_banner, kit_color(C_ACCENT), 0);
+    lv_obj_set_style_border_opa(ui.break_banner, LV_OPA_COVER, 0);
+    lv_obj_set_style_shadow_width(ui.break_banner, wide ? 18 : 10, 0);
+    lv_obj_set_style_shadow_opa(ui.break_banner, LV_OPA_50, 0);
+    lv_obj_set_style_shadow_ofs_y(ui.break_banner, wide ? 5 : 3, 0);
+    lv_obj_set_style_shadow_color(ui.break_banner, lv_color_black(), 0);
+
+    if (wide) {
+        lv_obj_t *dot = kit_box(ui.break_banner, 14, (bh - 8) / 2, 8, 8);
+        lv_obj_set_style_bg_color(dot, kit_color(C_ACCENT), 0);
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    }
+
+    const lv_font_t *font = wide ? &buddy_language_font_16 : &buddy_language_font_14;
+    const int btn_h = wide ? 34 : tiny ? 30 : 32;
+    const int btn_y = (bh - btn_h) / 2;
+    const int rested_w = wide ? 92 : tiny ? 64 : 78;
+    const int snooze_w = wide ? 80 : tiny ? 58 : 70;
+    const int pad = wide ? 10 : 6;
+    const int rested_x = bw - pad - rested_w;
+    const int snooze_x = rested_x - pad - snooze_w;
+    const int text_x = wide ? 32 : 10;
+    const int text_w = snooze_x - text_x - pad;
+    const int line_h = lv_font_get_line_height(font);
+    const int text_y = (bh - line_h) / 2;
+
+    ui.break_text = kit_text(ui.break_banner, "", text_x, text_y, text_w, font, C_TEXT);
+
+    ui.break_snooze_btn = kit_box(ui.break_banner, snooze_x, btn_y, snooze_w, btn_h);
+    lv_obj_add_flag(ui.break_snooze_btn, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(ui.break_snooze_btn, 4);
+    lv_obj_set_style_bg_color(ui.break_snooze_btn, kit_color(C_BG), 0);
+    lv_obj_set_style_bg_opa(ui.break_snooze_btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(ui.break_snooze_btn, kit_color(C_PRESSED), LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(ui.break_snooze_btn, 1, 0);
+    lv_obj_set_style_border_color(ui.break_snooze_btn, kit_color(C_RULE), 0);
+    lv_obj_set_style_radius(ui.break_snooze_btn, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
+    ui.break_snooze_label = kit_text(ui.break_snooze_btn, BT(BT_NOT_NOW), 0, (btn_h - line_h) / 2, snooze_w, font, C_MUTED);
+    lv_obj_set_style_text_align(ui.break_snooze_label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_add_event_cb(ui.break_snooze_btn, break_snooze_clicked, LV_EVENT_CLICKED, NULL);
+
+    ui.break_rested_btn = kit_box(ui.break_banner, rested_x, btn_y, rested_w, btn_h);
+    lv_obj_add_flag(ui.break_rested_btn, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(ui.break_rested_btn, 4);
+    lv_obj_set_style_bg_color(ui.break_rested_btn, kit_color(C_ACCENT), 0);
+    lv_obj_set_style_bg_opa(ui.break_rested_btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(ui.break_rested_btn, lv_color_darken(kit_color(C_ACCENT), LV_OPA_20), LV_STATE_PRESSED);
+    lv_obj_set_style_radius(ui.break_rested_btn, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
+    ui.break_rested_label = kit_text(ui.break_rested_btn, BT(BT_PET_RESTED_BTN), 0, (btn_h - line_h) / 2, rested_w, font, C_BG);
+    lv_obj_set_style_text_align(ui.break_rested_label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_add_event_cb(ui.break_rested_btn, break_rested_clicked, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_add_flag(ui.break_banner, LV_OBJ_FLAG_HIDDEN);
+    buddy_theme_type(ui.break_banner);
+}
+
+static void refresh_break_banner(void)
+{
+    bool raw = music_connected() && !ui.pc_away && ui.stats.break_due;
+    if (!raw) {
+        ui.break_ack = false;
+        ui.break_snoozed = false;
+    }
+    if (ui.break_snoozed && lv_tick_elaps(ui.break_snooze_tick) >= BREAK_SNOOZE_MS) {
+        ui.break_snoozed = false;
+    }
+    bool about_open = ui.about_page && !lv_obj_has_flag(ui.about_page, LV_OBJ_FLAG_HIDDEN);
+    bool suppressed = ui.startup != NULL || ui.connection == BUDDY_PROVISIONING ||
+                      ui.confirm_action != BUDDY_CONFIRM_NONE || ui.install_stage != BUDDY_INSTALL_NONE ||
+                      ui.alert_count > 0 || about_open;
+    bool want = raw && !ui.break_ack && !ui.break_snoozed && !suppressed;
+    if (want) {
+        if (!ui.break_banner) create_break_banner();
+        char msg[96];
+        snprintf(msg, sizeof(msg), BT(BT_PET_BREAK_REMINDER), (unsigned long)(ui.stats.active_minutes ? ui.stats.active_minutes : 60));
+        kit_set_label(ui.break_text, msg);
+        kit_set_label(ui.break_snooze_label, BT(BT_NOT_NOW));
+        kit_set_label(ui.break_rested_label, BT(BT_PET_RESTED_BTN));
+        if (!ui.break_visible) {
+            ui.break_visible = true;
+            kit_visible(ui.break_banner, true);
+            raise_overlays();
+            buddy_ui_motion_enter(ui.break_banner, -14, 220, 0);
+            lv_disp_trig_activity(NULL);
+            refresh_display_power();
+        } else {
+            raise_overlays();
+        }
+    } else if (ui.break_visible) {
+        ui.break_visible = false;
+        if (ui.break_banner) {
+            buddy_ui_motion_cancel(ui.break_banner);
+            kit_visible(ui.break_banner, false);
+        }
+    }
+}
+
 /* Overlays stack by urgency: an install above an approval above an alert, the dim shield above all. */
 static void raise_overlays(void)
 {
+    if (ui.break_banner && ui.break_visible) lv_obj_move_foreground(ui.break_banner);
     for (unsigned urgency = 0; urgency < 4; ++urgency)
         for (unsigned i = 0; i < ui.alert_count; ++i)
             if (ui.alerts[i].urgency == urgency) lv_obj_move_foreground(ui.alerts[i].page);
@@ -1203,6 +1354,7 @@ static void confirm_answer(bool approved)
     /* The install screen names the version that was approved. */
     if (approved && action == BUDDY_CONFIRM_FIRMWARE) snprintf(ui.install_detail, sizeof(ui.install_detail), "%s", ui.confirm_detail);
     if (ui.confirm_callback) ui.confirm_callback(action, approved);
+    refresh_break_banner();
     refresh_display_power();
 }
 
@@ -1251,6 +1403,7 @@ void buddy_ui_request_confirmation(buddy_confirm_action_t action, const char *de
     buddy_alert_scene_set(ui.confirm.scene, firmware ? BUDDY_ALERT_SCENE_FIRMWARE : BUDDY_ALERT_SCENE_WIFI, BUDDY_COLOR_ACCENT, NULL);
     lv_obj_set_width(ui.confirm.countdown, lv_obj_get_width(ui.confirm.track));
     kit_prompt_layout(&ui.confirm, true);
+    refresh_break_banner();
     show_overlay(ui.confirm.page);
 }
 
@@ -1321,6 +1474,7 @@ void buddy_ui_set_install(buddy_install_stage_t stage, uint32_t received, uint32
     if (stage == BUDDY_INSTALL_NONE) {
         ui.install_stage = BUDDY_INSTALL_NONE;
         if (ui.install_page) kit_visible(ui.install_page, false);
+        refresh_break_banner();
         refresh_display_power();
         return;
     }
@@ -1348,7 +1502,7 @@ void buddy_ui_set_install(buddy_install_stage_t stage, uint32_t received, uint32
     kit_visible(ui.install_percent, !failed);
     /* A failure has no percentage; its explanation takes that space and may wrap. */
     lv_obj_set_y(ui.install_stage_label, failed ? lv_obj_get_y(ui.install_percent) : ui.install_stage_y);
-    if (!shown) show_overlay(ui.install_page);
+    if (!shown) { refresh_break_banner(); show_overlay(ui.install_page); }
     else refresh_display_power();
 }
 
@@ -1393,6 +1547,7 @@ void buddy_ui_alert_shown(lv_obj_t *page, unsigned urgency, buddy_mascot_state_t
         ++ui.alert_count;
     }
     ui.alerts[i].page = page; ui.alerts[i].urgency = urgency > 3 ? 3 : urgency; ui.alerts[i].mascot = mascot;
+    refresh_break_banner();
     raise_overlays();
     ui.mascot_state = BUDDY_MASCOT_STATE_COUNT;
     lv_disp_trig_activity(NULL);
@@ -1403,6 +1558,7 @@ void buddy_ui_alert_hidden(lv_obj_t *page)
 {
     for (unsigned i = 0; i < ui.alert_count; ++i)
         if (ui.alerts[i].page == page) { ui.alerts[i] = ui.alerts[--ui.alert_count]; break; }
+    refresh_break_banner();
     refresh_display_power();
 }
 
