@@ -50,7 +50,7 @@ internal static class DesktopLayoutChecks
                 hours[0].Editor.Text="23:00";Check(hours[0].Value==23,"Night hour accepts direct text entry");
                 hours[0].Editor.Text="25:00";SendMessage(hours[0].Editor.Handle,0x100,new IntPtr((int)Keys.Enter),IntPtr.Zero);
                 Check(hours[0].Value==23&&hours[0].Editor.Text=="23:00","Invalid hours restore the previous valid value");
-                var duration=Descendants(form).OfType<ClawTimeInput>().Single(c=>c.Format==ClawNumberFormat.Duration);
+                var duration=Descendants(form).OfType<ClawTimeInput>().First(c=>c.Format==ClawNumberFormat.Duration);
                 duration.Editor.Text="2:30";Check(duration.Value==150,"Idle delay accepts minutes and seconds");
                 duration.Editor.Text="0:05";SendMessage(duration.Editor.Handle,0x100,new IntPtr((int)Keys.Enter),IntPtr.Zero);
                 Check(duration.Value==150,"Idle delay enforces the device minimum");
