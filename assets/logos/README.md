@@ -21,3 +21,6 @@ AntigravityLogo.png is extracted from the local Google Antigravity desktop clien
 to identify the Antigravity integration. GeminiLogo.png is the Google Gemini
 four-point sparkle icon (from UXWing brand icon distribution) to identify the
 Gemini integration. Google LLC retains all rights to both marks.
+
+NetEaseMusicLogo.png is extracted from the local NetEase Cloud Music desktop client
+to identify the NetEase Cloud Music integration. NetEase retains all rights to the mark.

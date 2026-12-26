@@ -834,9 +834,18 @@ static const char *home_status(char *value, size_t size, const buddy_codex_t *ag
 static buddy_mascot_state_t mood(const buddy_codex_t *agent)
 {
     if (buddy_ui_env()->pc_away) return BUDDY_MASCOT_SLEEPING;
-    if (buddy_ui_pc_fresh() && (strcmp(agent->status, "error") == 0 || strcmp(agent->status, "failed") == 0))
+    if (!buddy_ui_pc_fresh()) return BUDDY_MASCOT_IDLE;
+    if (strcmp(agent->status, "error") == 0 || strcmp(agent->status, "failed") == 0)
         return BUDDY_MASCOT_ERROR;
-    return buddy_ui_pc_fresh() && agent->running ? BUDDY_MASCOT_TYPING : BUDDY_MASCOT_IDLE;
+    if (agent->activity.available && !agent->activity.stale) {
+        for (uint32_t i = 0; i < agent->activity.item_count && i < 3; ++i)
+            if (strcmp(agent->activity.items[i].state, "waiting") == 0) return BUDDY_MASCOT_THINKING;
+        if (agent->activity.working_count > 0) return BUDDY_MASCOT_TYPING;
+    }
+    if ((agent->primary.available && isfinite(agent->primary.remaining_percent) && agent->primary.remaining_percent <= 10.0f) ||
+        (agent->secondary.available && isfinite(agent->secondary.remaining_percent) && agent->secondary.remaining_percent <= 10.0f))
+        return BUDDY_MASCOT_HOT;
+    return agent->running ? BUDDY_MASCOT_COFFEE : BUDDY_MASCOT_IDLE;
 }
 
 /* Limits saved from an earlier reading, unless the timer pill has the footer. */

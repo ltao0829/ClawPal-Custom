@@ -1,345 +1,140 @@
 <p align="center">
-  <img src="assets/crab_happy.gif" width="160" alt="ClawPal's pixel crab">
+  <img src="assets/crab_happy.gif" width="140" alt="ClawPal 像素螃蟹">
 </p>
 
-<h1 align="center">ClawPal</h1>
+<h1 align="center">ClawPal-Custom</h1>
 
 <p align="center">
-  A little company for your desk.<br>
-  An animated pixel crab that shows PC stats, music controls, a volume mixer, Codex and Claude Code
-  usage, weather, a clock and a timer on a Wi-Fi touch display.
-</p>
-
-> **Derivative Notice (`ClawPal-Custom`)**
->
-> This repository is an **unofficial, independently maintained derivative** based on **[Kaayoos/ClawPal](https://github.com/Kaayoos/clawpal)** (`v0.16.0`), originally created by **[MinimalPulse](https://minimalpulse.com/)**. It is **not** an official MinimalPulse release and implies no affiliation or endorsement.
->
-> - **License & attribution**: Original ClawPal code, documentation, and crab artwork remain under **GNU GPLv3** with the original platform/plugin exceptions. All upstream notices are preserved in [LICENSE](LICENSE), [NOTICE](NOTICE), [AUTHORS.md](AUTHORS.md), [TRADEMARKS.md](TRADEMARKS.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and `LICENSES/`.
-> - **Key modifications in this fork**:
->   - **CJK & localization**: Added GB2312-L1 Simplified Chinese, Japanese Kana/Kanji, and Cantonese bitmap fonts plus a `zh-CN` UI catalog.
->   - **Antigravity & Gemini apps**: Added native Antigravity and Gemini display apps with integration logos, dual-tab overview/tasks views, Antigravity quota usage view, focus/home switching, and alert priority.
->   - **Media UI & dynamic lyrics typography**: Redesigned the 800×480 split cover/lyrics Media UI with bilingual lyrics, quick offset controls, optional unauthenticated public NetEase Cloud Music lyrics fallback, virtual timeline tracking, and per-track dynamic `CLF1` PSRAM lyrics font atlas with a live `24 / 30 / 36 / 42 px` selector in PC Settings.
->   - **Productivity & standby**: Added context auto-switch, standby photo/art clock, and Pomodoro pet states.
->   - **Connectivity**: Added multi-host / multi-Wi-Fi profile slots, wireless ECDH+PIN pairing, status-bar connectivity shortcut, and a generic SRun4K campus portal client (set your gateway at build time via `-DCLAWPAL_SRUN_PORTAL_HOST="gw.your-campus.edu.cn"`).
-> - **Signing keys**: Personal firmware signing keys are never committed. `firmware/release-signing-key.sha256` retains the upstream digest; run `scripts/sign-firmware.py --init --key <your-key.pem>` when signing your own builds.
-
-<p align="center">
-  <a href="https://github.com/Kaayoos/clawpal/releases/latest/download/ClawPal-Setup.exe"><img src="assets/readme/button-download.png" height="46" alt="Download for Windows"></a>
-  <a href="https://makerworld.com/en/models/3546648-esp32-s3-pc-monitor-spotify-weather-desk-buddy#profileId-4057099"><img src="assets/readme/button-case.png" height="46" alt="Print the 4.3B case on MakerWorld"></a>
-  <a href="https://discord.com/invite/gR5DqCdGre"><img src="assets/readme/button-discord.png" height="46" alt="Join the Discord"></a>
+  桌面 Wi-Fi 触控副屏：实时显示电脑状态、媒体歌词、音量混合器、AI 助手额度、天气、时钟与番茄钟。
 </p>
 
 <p align="center">
-  <a href="https://github.com/Kaayoos/clawpal/releases/latest"><img src="https://img.shields.io/github/v/release/Kaayoos/clawpal?style=flat-square&label=release&labelColor=161210&color=f26b2a" alt="Latest release"></a>
+  <a href="https://github.com/ltao0829/ClawPal-Custom/releases/latest/download/ClawPal-Setup.exe"><img src="assets/readme/button-download.png" height="44" alt="下载 Windows 安装包"></a>
+  <a href="https://makerworld.com/en/models/3546648-esp32-s3-pc-monitor-spotify-weather-desk-buddy#profileId-4057099"><img src="assets/readme/button-case.png" height="44" alt="MakerWorld 3D 打印外壳（4.3B 专用）"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/ltao0829/ClawPal-Custom/releases/latest"><img src="https://img.shields.io/github/v/release/ltao0829/ClawPal-Custom?style=flat-square&label=release&labelColor=161210&color=f26b2a" alt="最新版本"></a>
   <img src="https://img.shields.io/badge/Windows-x64-2c2926?style=flat-square&labelColor=161210" alt="Windows x64">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-ffbd55?style=flat-square&labelColor=161210" alt="License: GPLv3"></a>
+  <img src="https://img.shields.io/badge/ESP32--S3-16MB%20Flash-2c2926?style=flat-square&labelColor=161210" alt="ESP32-S3 16MB">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-ffbd55?style=flat-square&labelColor=161210" alt="GPLv3"></a>
   <br>
-  <sub>Made by <a href="https://minimalpulse.com/">MinimalPulse</a> · <a href="https://github.com/Kaayoos/clawpal/releases/latest">Release notes</a> · <a href="docs/BUILDING.md">Build from source</a></sub>
+  <sub>基于 <a href="https://github.com/Kaayoos/clawpal">Kaayoos/clawpal</a>（<a href="https://minimalpulse.com/">MinimalPulse</a>）独立维护 · <a href="https://github.com/ltao0829/ClawPal-Custom/releases/latest">更新日志</a> · <a href="docs/BUILDING.md">源码构建</a></sub>
 </p>
 
-<img src="assets/ClawPalDeskShoot.jpg" width="100%" alt="Good to know.">
+> **衍生版本说明**：本仓库是非官方的独立衍生版本，基于 **[Kaayoos/clawpal](https://github.com/Kaayoos/clawpal)**（`v0.16.0`）二次开发，保留原项目 **GNU GPLv3** 协议及所有版权、署名与平台/插件例外条款（详见 [LICENSE](LICENSE)、[NOTICE](NOTICE)、[TRADEMARKS.md](TRADEMARKS.md)）。本仓库不包含任何个人密钥、私网地址或私有配置。
 
-<a name="what-it-does"></a>
-<img src="assets/readme/chapter-apps.webp" width="100%" alt="Apps.">
+<img src="assets/ClawPalDeskShoot.jpg" width="100%" alt="ClawPal 桌面实拍">
 
-All on the display's touch screen, a tap apart. Turn off the ones you don't need in the PC app and keep your five favourites on Home with the crab. Media, Codex and Claude Code can open their apps on the display automatically, or you can keep Home on screen. Tap your crab for a hello.
+---
 
-<img align="right" width="48%" vspace="8" src="assets/readme/app-monitor.webp" alt="PC Monitor: CPU at 48% load and 62 °C, GPU at 49% and 63 °C, memory, GPU memory, network and a 60-second CPU chart.">
+## 硬件与系统
 
-### <img src="assets/readme/pixel.png" width="12" height="12" alt=""> PC Monitor
+### 支持的开发板（16 MB Flash）
 
-CPU and GPU load and temperature, memory, network and a 60-second chart, readable from across the desk. Start a game and it can show your FPS too.
+本版本内置完整 **GB2312-L1 简体中文 + 日语假名/汉字 + 粤语** 点阵字库，固件体积约 `3.5 MB`，当前发行版仅构建并适配 **16 MB Flash** 的 ESP32-S3 开发板（不包含 8 MB 板型）：
 
-<sub>CPU temperature appears when LibreHardwareMonitor or HWiNFO is running.</sub>
+| 开发板型号 | 分辨率 | 状态 | 说明 |
+| --- | :---: | :---: | --- |
+| **Waveshare ESP32-S3-Touch-LCD-4.3B** | 800 × 480 | **已实测** | 主力开发板，官方 3D 外壳唯一适配型号 |
+| **Waveshare ESP32-S3-Touch-LCD-4.3** | 800 × 480 | **已实测** | 无 B 后缀版本，安装时选 `4.3B` |
+| **Waveshare ESP32-S3-Touch-LCD-7（16 MB）** | 800 × 480 | **已实测** | 请确认 Flash 容量为 16 MB |
+| **LCDWIKI 2.8" ESP32-S3（ES3C28P）** | 320 × 240 | **已实测** | 电容触控版，页面底部固定导航栏可滚动 |
+| Waveshare ESP32-S3-Touch-LCD-5 | 800 × 480 | 实验性 | 仅标准版，不支持 5B（1024 × 600） |
+| Waveshare ESP32-S3-Touch-LCD-2.8C | 480 × 480 | 实验性 | 方形屏，内容可上下滚动 |
+| Guition ESP32-4848S040C_I | 480 × 480 | 实验性 | 仅电容触控版 |
+| M5Stack CoreS3 | 320 × 240 | 实验性 | 不支持 Core / Core2 |
 
-<br clear="right">
+各板型引脚与恢复说明见 [boards/README.md](boards/README.md)。
 
-<img align="right" width="48%" vspace="8" src="assets/readme/app-music.webp" alt="Media: Golden Hour Drive by Neon Harbor playing in Spotify, with the cover, the seek bar, volume and playback buttons.">
+### 必备条件与系统组成
 
-### <img src="assets/readme/pixel.png" width="12" height="12" alt=""> Media
+- **PC 端**：Windows x64（伴侣程序 `ClawPal.Companion.exe` 为单文件自包含应用，无需另装 .NET/Python/ESP-IDF）。
+- **副屏端**：上述 ESP32-S3 触控屏（运行基于 ESP-IDF 5.5.2 + LVGL 8.4 的固件）。
+- **连接与供电**：首次安装需 **USB 数据线**（纯充电线无法识别）；日常通信与 OTA 使用 **2.4 GHz Wi-Fi**（PC 与副屏同局域网即可，PC 可走有线网）。
+- **外壳（可选）**：仅适配 Waveshare 4.3B（不带电池），可在 MakerWorld 免费打印 [Slim 版](https://makerworld.com/en/models/3546648-esp32-s3-pc-monitor-spotify-weather-desk-buddy#profileId-4057099) 或 [Original 版](https://makerworld.com/en/models/3430625-esp32-clawpal-your-desk-pc-buddy-for-daily-use#profileId-3911176)。
 
-Whatever is playing on your PC, with its cover: Spotify, Apple Music, TIDAL, your browser or any app in Windows' media controls. Pause, skip, seek, shuffle, repeat and set its volume without leaving what you're doing. Spotify keeps its own logo.
+---
 
-<sub>There's a mixer too: a fader and a mute for your speakers, your microphone and every app playing sound, each app with its own icon.</sub>
+## 安装方式
 
-<sub>Turn on synced lyrics in the PC app and a Lyrics button shows each line as it's sung. Lyrics come from [LRCLIB](https://lrclib.net/), a free community lyrics database.</sub>
+### 方式一：安装包（推荐）
 
-<br clear="right">
+从 [Releases](https://github.com/ltao0829/ClawPal-Custom/releases/latest) 下载 `ClawPal-Setup.exe`（已内置全部 16 MB 固件、`esptool`、`PresentMon` 与运行时）：
 
-<img align="right" width="48%" vspace="8" src="assets/readme/app-claude.webp" alt="Claude Code: 64% of the 5-hour limit and 81% of the weekly limit left, with their reset times, and the crab typing.">
+1. 用 USB 数据线将开发板接入电脑。
+2. 运行安装器，核对检测到的芯片与**板型型号**（USB 无法区分屏幕型号，请按板载丝印确认）。
+3. 填写 2.4 GHz Wi-Fi、城市/时区、PC 与副屏语言，按需开启开机自启、FPS 监控和自动切页。
+4. 建议保持勾选 **保存完整设备备份**，备份校验通过后再自动刷入固件并配网。
 
-### <img src="assets/readme/pixel.png" width="12" height="12" alt=""> Claude Code and Codex
+- 配置与备份保存在 `%USERPROFILE%\.clawpal`，请勿公开该目录。
+- 后续支持在副屏点击右上角状态栏打开 **连接与主机** 页面：管理最多 **4 台配对 PC** 与 **4 个 Wi-Fi 槽位**，通过 **6 位 PIN（ECDH + AES-256-GCM）** 无线配对新主机，或手动开启 SoftAP 热点添加 Wi-Fi。
+- 卸载：在 Windows **设置 → 应用** 中卸载，或运行 `ClawPal.Companion.exe --uninstall`。
 
-Your five-hour and weekly limits with reset countdowns, a pace forecast and your recent tasks. The crab types along while they work.
+### 方式二：从源码构建
 
-<sub>Claude Code connects from the PC app with one click, and disconnects just as easily. <a href="#claude-code">How it connects</a></sub>
+需要 **ESP-IDF 5.5.2**、**.NET SDK 8.0.425** 和 **Python 3.12**：
 
-<br clear="right">
+```powershell
+# 仅构建 16 MB Flash 板型（完整中/日/粤字库必需）
+$env:CLAWPAL_FLASH_MB = '16'
+python scripts/build-firmware.py --all
 
-<img align="right" width="48%" vspace="8" src="assets/readme/app-needs-you.webp" alt="Claude Code needs you: the task “Add timer tests” is waiting for permission or an answer, with Not now and Show on PC.">
+# 运行检查与打包 Windows 安装包
+./scripts/test-ui.ps1
+./scripts/build.ps1
+```
 
-### <img src="assets/readme/pixel.png" width="12" height="12" alt=""> When it needs you
+- **可选 SRun4K 校园网门户认证**：编译固件时通过 `CLAWPAL_SRUN_PORTAL_HOST` 传入你的校园网认证网关域名（本仓库不包含任何特定学校配置）。
+- **自定义 OTA 签名**：若需启用 Wi-Fi 无线固件更新签名，请先离线生成密钥并执行 `python scripts/sign-firmware.py --init --key <your-key.pem>`，详见 [docs/BUILDING.md](docs/BUILDING.md) 与 [docs/UPDATES.md](docs/UPDATES.md)。
 
-When Claude Code or Codex is waiting for your answer, the whole display says so, whatever app is open. **Show on PC** brings that window to the front.
+> **说明**：本衍生仓库的公开 CI 在未配置 `CLAWPAL_SIGNING_KEY` 时会自动跳过固件签名步骤，直接发布包含安装包与未签名固件的 Release；如自行开启签名校验，请使用同一把私钥签名后再通过 OTA 更新。
 
-<br clear="right">
+---
 
-<img align="right" width="48%" vspace="8" src="assets/readme/app-weather.webp" alt="Weather in Warsaw: 12 °C and rain, high 16° and low 9°, feels like 10 °C, with the crab under a rain cloud.">
+## 界面与功能
 
-### <img src="assets/readme/pixel.png" width="12" height="12" alt=""> Weather
+### 外观与多语言
 
-Now, the next 24 hours and five days for your city, from Open-Meteo. The crab dresses for it: sun, clouds, rain or a clear night.
+提供 4 套界面风格（**Crab** / **Studio** / **Crab v2** / **Crastudio**），支持 PC 与副屏独立切换 **简体中文 / English / Polski**。
 
-<br clear="right">
+<p><img src="assets/readme/looks.webp" width="100%" alt="四套界面主题预览"></p>
 
-<img align="right" width="48%" vspace="8" src="assets/readme/app-timer-running.webp" alt="Timer counting down 3 minutes 48 seconds, ending at 10:29, with quick presets, pause and reset.">
+### 主要页面与功能
 
-### <img src="assets/readme/pixel.png" width="12" height="12" alt=""> Clock and timer
+| 模块 | 功能概览 |
+| --- | --- |
+| **主页与桌宠** | 最多固定 5 个常用应用入口（禁用项自动紧凑排列）；番茄专注等级徽章；按场景自动切换螃蟹动画（咖啡休息、游戏、高负载发热、夜间值守、雪天、雷暴等）；点击触发多种跳跃/横移互动动画。 |
+| **全局休息提醒** | 久坐/喝水提醒以顶部横幅覆盖所有页面，提供 **稍后提醒（10 分钟）** 与 **已休息** 操作。 |
+| **PC 监控** | 实时显示 CPU / GPU 占用与温度、内存、显存、网速与 60 秒历史曲线；可选 Intel PresentMon 游戏 FPS 监测。<br><sub>CPU 温度需同时运行 LibreHardwareMonitor 或开启共享内存的 HWiNFO。</sub> |
+| **媒体与歌词** | 接管 Windows SMTC 会话（Spotify、Apple Music、网易云音乐、浏览器等），显示专辑封面、切歌/随机/循环/进度拖动与播放器音量；800×480 支持**封面/歌词分屏**与**全屏歌词**一键切换。内置**动态 `CLF1` PSRAM 歌词字库**（PC 设置可选 `24 / 30 / 36 / 42 px` 实时生效）、**双语翻译歌词**、快捷时间轴偏移，支持 LRCLIB 与网易云公开接口回退。<br><sub>原版网易云如需毫秒级进度同步与拖动，可搭配 BetterNCM + InfLink-rs 插件（自动识别 `NCM-*` 歌曲 ID）。</sub> |
+| **音量混合器（Audio）** | 独立滑动条与静音开关控制主输出、麦克风及各发声应用音量。 |
+| **AI 编程助手** | 原生支持 **Claude Code**、**Codex**、**Antigravity**、**Gemini**：显示额度窗口与重置倒计时、概览/任务双标签页；任一助手等待确认时全局弹出 **需要你** 提示，点击 **在电脑上显示** 可置前对应窗口。 |
+| **天气** | Open-Meteo 实时天气、**24 小时**与 **7 天**预报，展示紫外线、气压、能见度、风向、日出日落及对应天气动画。 |
+| **时钟、待机与计时器** | 待机时钟支持 **经典 / 艺术 / 本地相册轮播** 三种模式；计时器含预设倒计时与 **番茄钟** 专注/休息循环；PC 锁屏或休眠时桌宠进入小憩状态。 |
+| **快捷面板（Shortcuts）** | PC 端自定义 6 / 8 / 12 / 16 格网格，支持静音、音量、媒体、锁屏、息屏、截屏、打开应用/网页/文件夹或组合键。 |
+| **屏幕图钉（Pins）** | 按 **Win+Alt+P**（或托盘菜单）框选电脑屏幕区域发送到副屏，最多保留 8 张，支持切换、原尺寸拖动查看与一键清空。 |
+| **3D 打印机（Printer）** | 支持局域网发现并监控 Bambu Lab / Moonraker 打印进度与状态提醒。 |
+| **插件系统** | 原生设备端插件框架（最多 6 个槽位），详见 [docs/PLUGINS.md](docs/PLUGINS.md) 与 [docs/FIRST-PLUGIN.md](docs/FIRST-PLUGIN.md)。 |
+| **情景切换与自动回首页** | 可按前台程序/游戏/会议/音乐自动切页；支持 **无操作自动返回首页**（可设延迟），并在回到首页后衔接当前前台情景。 |
+| **连接与主机** | 点击主页状态栏打开：最多 4 台主机与 4 个 Wi-Fi 槽位、6 位 PIN 无线配对、SoftAP 补配网、可选通用 SRun4K 校园网认证状态与重连。 |
 
-A calm clock with the weather beneath it, and a countdown with quick presets that tells you when it will end.
+---
 
-<sub>When you lock the PC or it goes to sleep, the crab naps instead of reporting the PC offline.</sub>
+## 隐私与安全边界
 
-<br clear="right">
+- **局域网通信**：PC 与副屏间通过本地 HTTP 通信，请求由配对密钥签名（密钥本身不传输、防伪造/重放），但不加密，请仅在可信局域网使用。
+- **外部请求**：
+  - **Open-Meteo**：天气预报与城市地理编码查询。
+  - **GitHub**：检查 `ltao0829/ClawPal-Custom` 最新版本（可在设置中关闭）。
+  - **LRCLIB / 网易云公开歌词接口**：仅在开启歌词/双语翻译时查询曲目与歌词。
+  - **Anthropic**：仅在手动开启 **实时 Claude 额度** 时请求用量接口（不发送聊天内容、不保存或透传 Token）。
 
-<img align="right" width="48%" vspace="8" src="assets/readme/app-shortcuts.webp" alt="Shortcuts: tiles to mute the mic or the sound, turn the volume down or up, play or pause, skip, lock the PC and take a screenshot.">
+---
 
-### <img src="assets/readme/pixel.png" width="12" height="12" alt=""> Shortcuts
+## 相关文档与开源协议
 
-Tiles that run things on your PC: mute the mic or the sound, change the volume, control media, lock the PC, turn the screens off, take a screenshot, open an app, a site or a folder, or press a key combination.
+- [源码构建说明](docs/BUILDING.md) · [发布与更新机制](docs/UPDATES.md) · [通信协议](docs/PROTOCOL.md) · [架构说明](docs/ARCHITECTURE.md)
+- [Claude Code 接入](docs/CLAUDE.md) · [多语言翻译](languages/README.md) · [添加内置应用](docs/ADDING-AN-APP.md) · [插件开发](docs/PLUGINS.md)
 
-<sub>Build a deck of 6, 8, 12 or 16 tiles in the PC app. Mute tiles light up while muted, and app tiles show the app's own icon.</sub>
-
-<br clear="right">
-
-### <img src="assets/readme/pixel.png" width="12" height="12" alt=""> Screen Pin
-
-Pin any part of your PC's screen to the display. Press **Win+Alt+P** (or choose **Pin to display** in the tray) and drag over a recipe, a build result, a map or a list. The moment you let go, it's on the display, like taking a screenshot.
-
-<sub>Up to eight pins: swipe or tap the arrows to move between them, tap one to see it pixel for pixel and drag to look around, and remove one or all of them on the display or from the tray. ClawPal never injects anything into games or other apps.</sub>
-
-<a name="looks"></a>
-<img src="assets/readme/chapter-looks.webp" width="100%" alt="Your look.">
-
-The display comes in four looks. Pick one in the PC app and switch whenever you like; the app itself keeps its own orange.
-
-<p><img src="assets/readme/looks.webp" width="100%" alt="The four looks, each showing Home in the slim case. Crab: playful and animated, with a little friend on your desk. Studio: calm and refined, just your time and what matters, in one of eight accent colours. Crab v2: bold and orange, like the ClawPal app, with your crab on the desk. Crastudio: ClawPal's orange case with Studio's calm desk clock, and no crab."></p>
-
-<a name="hardware"></a>
-<img src="assets/readme/chapter-build.webp" width="100%" alt="What you need.">
-
-### <img src="assets/readme/pixel.png" width="12" height="12" alt=""> A board
-
-Nine boards, four of them tested on real hardware. Pick the exact model printed on your board, not one with the same chip or screen size.
-
-| | Board | Screen | Status |
-| :---: | --- | --- | --- |
-| <img src="assets/readme/board-wide.png" width="64" alt=""> | **Waveshare ESP32-S3-Touch-LCD-4.3B**<br>The board ClawPal is made on, and the only one the cases fit. | 800 × 480 | **Tested** |
-| <img src="assets/readme/board-wide.png" width="64" alt=""> | **[Waveshare ESP32-S3-Touch-LCD-4.3](https://www.waveshare.com/esp32-s3-touch-lcd-4.3.htm)**<br>The 4.3 without the B. Choose the 4.3B in the installer. | 800 × 480 | **Tested** |
-| <img src="assets/readme/board-small.png" width="58" alt=""> | **LCDWIKI 2.8-inch ESP32-S3 Display (ES3C28P)**<br>Capacitive touch. Apps scroll above a fixed Apps and Home footer. | 320 × 240 | **Tested** |
-| <img src="assets/readme/board-wide.png" width="64" alt=""> | **Waveshare ESP32-S3-Touch-LCD-5**<br>The standard 800 × 480 model. The 5B is different hardware. | 800 × 480 | Experimental |
-| <img src="assets/readme/board-wide.png" width="64" alt=""> | **Waveshare ESP32-S3-Touch-LCD-7, 16 MB flash**<br>Choose the flash size the installer's USB check reports. | 800 × 480 | **Tested** |
-| <img src="assets/readme/board-wide.png" width="64" alt=""> | **Waveshare ESP32-S3-Touch-LCD-7, 8 MB flash**<br>The same screen with half the flash. | 800 × 480 | Experimental |
-| <img src="assets/readme/board-square.png" width="52" alt=""> | **Waveshare ESP32-S3-Touch-LCD-2.8C**<br>A square screen: content scrolls above the footer. | 480 × 480 | Experimental |
-| <img src="assets/readme/board-square.png" width="52" alt=""> | **Guition ESP32-4848S040C_I**<br>The capacitive-touch version only. | 480 × 480 | Experimental |
-| <img src="assets/readme/board-small.png" width="58" alt=""> | **M5Stack CoreS3**<br>The CoreS3 only; the Core and Core2 aren't supported. | 320 × 240 | Experimental |
-
-The experimental boards may fail to boot, show an image, read touch or wake up. If you try one, please report your exact board revision. Backup restore and wider Windows testing still need doing too. The Waveshare 5B (1024 × 600), resistive-touch Guition boards and the touchless ES3N28P are different hardware and aren't supported. [Board profiles](boards/README.md) lists sources, revisions, layout behaviour and recovery steps.
-
-On square and smaller screens every app still works. Content scrolls above a fixed Apps and Home footer; swipe up for more Home shortcuts, forecast rows, task details or timer settings.
-
-### <img src="assets/readme/pixel.png" width="12" height="12" alt=""> A case, for the 4.3B only
-
-Two designs, free on MakerWorld.
-
-> [!WARNING]
-> **Both cases fit only the Waveshare ESP32-S3-Touch-LCD-4.3B, without battery.** ClawPal runs on the other boards above, but they need a case of their own.
-
-| | Case | |
-| :---: | --- | --- |
-| <a href="https://makerworld.com/en/models/3546648-esp32-s3-pc-monitor-spotify-weather-desk-buddy#profileId-4057099"><img src="assets/readme/case-slim.jpg" width="72" alt="The slim case in black, the display showing its crab on Home"></a> | **[Slim case](https://makerworld.com/en/models/3546648-esp32-s3-pc-monitor-spotify-weather-desk-buddy#profileId-4057099)**<br>The newer design: a slim frame with a stand. About three hours to print. | Free on MakerWorld<br>**Waveshare 4.3B only** |
-| <a href="https://makerworld.com/en/models/3430625-esp32-clawpal-your-desk-pc-buddy-for-daily-use#profileId-3911176"><img src="assets/readme/case-original.jpg" width="72" alt="The original case printed in black and in orange, each on its printed stand"></a> | **[Original case](https://makerworld.com/en/models/3430625-esp32-clawpal-your-desk-pc-buddy-for-daily-use#profileId-3911176)**<br>The first design, on its own printed stand. About 3.6 hours and 108 g of PLA on one plate. | Free on MakerWorld<br>**Waveshare 4.3B only** |
-
-<p><img src="assets/ClawPalWhiteCase.webp" width="100%" alt="ClawPal in a white 3D-printed case on a desk, showing the Home screen in the Studio look"></p>
-
-### <img src="assets/readme/pixel.png" width="12" height="12" alt=""> And
-
-- **A USB data cable.** For the first install; a charge-only cable won't do.
-- **A Windows x64 PC.** The companion runs there and sends the display its readings.
-- **2.4 GHz Wi-Fi.** The display joins it, and later updates arrive over it.
-
-<a name="install"></a>
-<img src="assets/readme/chapter-setup.webp" width="100%" alt="One cable, one installer.">
-
-<p><img src="assets/readme/setup.webp" width="100%" alt="The installer's four stages, each as wide as it takes. Back up: optional and on by default, up to six minutes; a full copy of your board first, so you can always go back, and if the copy can't be verified, nothing is written. Install: about 20 seconds; the firmware, with no Python or ESP-IDF to install. Check: five seconds; it reads the firmware back to make sure. Join Wi-Fi: about ten seconds; your 2.4 GHz Wi-Fi, which later updates come over."></p>
-
-Download `ClawPal-Setup.exe` from the [latest release](https://github.com/Kaayoos/clawpal/releases/latest). It bundles everything it needs, so you don't have to install Python, .NET, PresentMon or ESP-IDF.
-
-1. Plug the display into your PC with a USB data cable.
-2. Confirm the detected device and board model. Choose a 2.4 GHz Wi-Fi network, your location and time zone, and a language for the PC and one for the display.
-3. Choose whether ClawPal starts with Windows, tracks game FPS and switches display apps automatically.
-4. Choose whether to **Save a full device backup** first. It's optional and on by default. The 8 or 16 MB backup can take several minutes, so keep the cable connected. Then install.
-
-Setup replaces the firmware on the board. The installer checks the chip, flash size and firmware before it writes anything, but USB can't tell which screen is wired to the chip, so confirming the board model matters. If the backup fails or can't be verified, installation stops.
-
-The companion is a Windows x64 app. It installs per user, ships with its own runtime and isn't code signed. After setup it opens its settings window; when it starts with Windows it stays in the tray, and closing the window leaves it running there. Backups and settings live in `%USERPROFILE%\.clawpal`. Keep that folder private, because backups can contain network settings.
-
-After the first install, settings and firmware updates go over Wi-Fi, and firmware updates keep your settings. The display asks you to tap **Allow** before it accepts a firmware update or Wi-Fi change from the PC. Changes made while the display is offline are sent when it reconnects. The PC can use Ethernet as long as it's on the same network. Backup and restore still use USB, and a future bootloader or partition change may too.
-
-<a name="settings"></a>
-<img src="assets/readme/chapter-settings.webp" width="100%" alt="Make it yours.">
-
-In the companion you can:
-
-- Reorder Home shortcuts, choose which apps appear, and show the ClawPal version at the bottom of Home
-- Pick the display's look: Crab, Studio, Crab v2 or Crastudio
-- Set English or Polish separately on the PC and the display
-- Switch between 12- and 24-hour time and Celsius or Fahrenheit, and set your location and weather preferences
-- Set idle dimming, brightness, night hours and the app shown while the PC is offline
-- Turn on FPS tracking or Windows startup, or pause PC monitoring
-- Build your Shortcuts deck: choose a 6, 8, 12 or 16-tile grid, drag tiles around, and set each tile's action, label, icon and colour
-
-<a name="claude-code"></a>
-<img src="assets/readme/chapter-claude.webp" width="100%" alt="Claude Code.">
-
-Native Windows Claude Code sessions get their own display app, with usage windows, a keyboard crab and a list of recorded sessions.
-
-To connect it, enable Claude Code under Apps, click **Companion → Connect / repair Claude Code**, then restart any Claude sessions that were already open. If you upgraded from an older version, add the Claude shortcut in Home settings.
-
-ClawPal changes Claude Code's settings only when you click that button. It adds its own hooks, wraps your existing status line without losing its output, and saves a backup in `%USERPROFILE%/.clawpal/claude`. **Disconnect Claude Code** restores your original settings.
-
-For current five-hour and weekly limits, enable **Companion → Live Claude limits** and save. This is off by default, including on upgrades. ClawPal uses your existing Desktop or native CLI sign-in to request limits and reset times from Anthropic, once per minute during active sessions. No chat messages are sent. This uses an undocumented endpoint also used by Claude Desktop, so future Anthropic changes can require a ClawPal update.
-
-Without live access, the CLI reports usage through its status line after its first response on supported subscriptions. Desktop Code sessions use local plan-usage history, which can update slowly. Cached readings show their real age and expire after 30 minutes; stale Desktop history cannot replace newer status-line readings.
-
-With live limits enabled, the existing access token is decoded in memory and sent only to `https://api.anthropic.com/api/oauth/usage`. ClawPal doesn't save or log it, send it to the display, or refresh it. It doesn't read cookies or conversation transcripts. Prompts and tool arguments from hook input are discarded. Task and project folder names travel only over your paired local connection. WSL and remote sessions aren't supported; activity tracking covers Code sessions rather than regular Desktop chats. See [Claude Code integration](docs/CLAUDE.md) for the details.
-
-<a name="privacy"></a>
-<img src="assets/readme/chapter-privacy.webp" width="100%" alt="What leaves your PC.">
-
-The PC and the display talk over your local network using plain HTTP. Every request is signed with your pairing key, which itself never crosses the network, so another device on the LAN can't send commands or replay old ones. The traffic isn't encrypted, though, so keep the display on a network you trust. Wi-Fi firmware updates must be signed by the ClawPal release key; your own builds need their own signing key (see [Build from source](docs/BUILDING.md)).
-
-**What goes out**
-
-- **Open-Meteo** gets your location coordinates for forecasts, and location search uses its geocoding API too.
-- **GitHub** gets update checks.
-- **Anthropic** gets an authenticated usage request, only if you enable Live Claude limits.
-- **LRCLIB** gets the title, artist, album and length of each song you play, only if you turn on synced lyrics. Lyrics are kept on your PC, so each song is looked up once.
-
-**What stays between your PC and the display**
-
-- Codex data comes from your local Codex installation and may stop working if Codex changes.
-- Music controls use Windows' local media session and the player's own entry in the Windows volume mixer, so the Media app never changes system volume.
-- Shortcuts tiles do change system volume, mute and the microphone, but only the ones you add. What a tile runs stays on your PC; the display only receives its label, icon and colour, and a tap sends back only which tile it was. While the PC is locked, only sound, media, lock and screens-off tiles run.
-- The Audio app changes the same volumes and mutes as the Windows volume mixer, for the output, the microphone and each app. The display receives each app's name and icon, and a move sends back only which channel and the new level.
-- The album cover is shrunk to 160 × 160 pixels on the PC and sent only to your paired display, which keeps the current one in memory.
-- Screen Pin sends only the parts of the screen you pin, as JPEG pictures, only to your paired display, which keeps them in memory until it restarts or you remove them.
-
-Don't publish your pairing token, network passwords, local logs or device backups. [Architecture](docs/ARCHITECTURE.md) covers how all of this works, and the [protocol reference](docs/PROTOCOL.md) lists every message.
-
-<a name="questions"></a>
-<img src="assets/readme/chapter-questions.webp" width="100%" alt="Good to know.">
-
-<details>
-<summary><b>Which board should I get?</b></summary>
-<br>
-
-The Waveshare ESP32-S3-Touch-LCD-4.3B. ClawPal is made on it, and it's the only board the MakerWorld cases fit. The 4.3 without the B, the LCDWIKI ES3C28P and the 16 MB Waveshare 7-inch also work on real hardware; the rest are experimental.
-
-</details>
-
-<details>
-<summary><b>Does it work on a Mac or Linux?</b></summary>
-<br>
-
-No. The companion that reads your PC and sets up the display is a Windows x64 app.
-
-</details>
-
-<details>
-<summary><b>What does it cost?</b></summary>
-<br>
-
-ClawPal is free and open source under GPLv3, and both cases are free on MakerWorld (for the 4.3B). You buy the board, print a case and use a USB data cable you probably have already.
-
-</details>
-
-<details>
-<summary><b>Why is my CPU temperature blank?</b></summary>
-<br>
-
-CPU temperature appears when [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) is running, or HWiNFO with **Shared Memory Support** turned on. Windows has no standard CPU temperature sensor, and ClawPal doesn't install a driver to read one.
-
-</details>
-
-<details>
-<summary><b>Will FPS tracking upset anti-cheat?</b></summary>
-<br>
-
-FPS tracking is optional. It uses the bundled Intel PresentMon console helper and Windows ETW events, and it doesn't modify games or inject an overlay. Results and overhead depend on the game and your Windows permissions; when FPS isn't available, the field stays blank. There's no promise about how any game's anti-cheat treats it.
-
-</details>
-
-<details>
-<summary><b>Can I go back to the board's old firmware?</b></summary>
-<br>
-
-If you leave **Save a full device backup** on, setup copies the whole board before it writes anything, and stops if the copy fails or can't be verified. Backups are kept in `%USERPROFILE%\.clawpal`; restoring one uses USB.
-
-</details>
-
-<details>
-<summary><b>How do I remove ClawPal?</b></summary>
-<br>
-
-Use **Settings → Apps → Installed apps** in Windows, or run `ClawPal.Companion.exe --uninstall`. It closes the companion, removes its shortcuts and settings, disconnects Claude Code and asks whether to keep your display backups. The display keeps its firmware.
-
-</details>
-
-<details>
-<summary><b>Where do I ask for help?</b></summary>
-<br>
-
-On [Discord](https://discord.com/invite/gR5DqCdGre), or open an [issue](https://github.com/Kaayoos/clawpal/issues). If it's about a board, include its exact revision.
-
-</details>
-
-<a name="building-from-source"></a>
-<img src="assets/readme/chapter-source.webp" width="100%" alt="Build it yourself.">
-
-You need ESP-IDF 5.5.2, .NET SDK 8.0.425 and Python 3.12. Firmware binaries and downloaded tools aren't kept in Git. Run `./scripts/release.ps1 -Publish` to push a release tag; GitHub Actions then builds, tests and signs it and publishes the release once you approve the signing step. See the release guide for toolchain setup and recovery.
-
-- [Build instructions](docs/BUILDING.md)
-- [Release format and publishing](docs/UPDATES.md)
-- [Translations](languages/README.md)
-- [Screen and weather settings](docs/SCREEN-AND-WEATHER.md)
-- [Display and PC app protocol](docs/PROTOCOL.md), for hardware mods
-- [Adding an app](docs/ADDING-AN-APP.md), from a first example to the display
-- [Plugins](docs/PLUGINS.md): native apps installed on the display, their trust model and SDK
-- [Your first plugin](docs/FIRST-PLUGIN.md): from the SDK zip to a plugin running on your display
-- [Contributing](CONTRIBUTING.md)
-
-<a href="https://github.com/Kaayoos/clawpal/releases/latest"><img src="assets/readme/close.webp" width="100%" alt="Put a crab on your desk. Free and open source under GPLv3. Get a Waveshare 4.3B, print its case, plug it in and the installer does the rest. Download for Windows."></a>
-
-<p align="center">
-  <a href="https://github.com/Kaayoos/clawpal/releases/latest/download/ClawPal-Setup.exe"><b>Download for Windows</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://makerworld.com/en/models/3546648-esp32-s3-pc-monitor-spotify-weather-desk-buddy#profileId-4057099">Slim case, 4.3B only</a>
-  &nbsp;·&nbsp;
-  <a href="https://makerworld.com/en/models/3430625-esp32-clawpal-your-desk-pc-buddy-for-daily-use#profileId-3911176">Original case, 4.3B only</a>
-  &nbsp;·&nbsp;
-  <a href="https://discord.com/invite/gR5DqCdGre">Discord</a>
-</p>
-
-
-<a name="license-and-credits"></a>
-<img src="assets/readme/mark.webp" width="100%" alt="ClawPal, built from blocks in the crab's colours, with the crab standing on the w.">
-
-<p align="center"><b>Made by <a href="https://minimalpulse.com/">MinimalPulse</a>.</b> Pixel crab by MinimalPulse too, every frame of it.</p>
-
-<sub>ClawPal's code, documentation and crab artwork are GPLv3. The firmware has an <a href="LICENSES/ESP-IDF-exception.txt">ESP-IDF linking permission</a> and the companion a <a href="LICENSES/Windows-SDK-exception.txt">Windows SDK linking permission</a>. Plugins built against the plugin SDK may use any licence under the <a href="LICENSES/Plugin-exception.txt">plugin exception</a>. You can fork and rename ClawPal under the license, as long as you keep the copyright and license notices and supply the source when the license requires it. See <a href="LICENSE">LICENSE</a>, <a href="NOTICE">NOTICE</a>, the <a href="TRADEMARKS.md">branding policy</a> and <a href="THIRD_PARTY_NOTICES.md">third-party credits</a>. Credits and licenses are also in the companion (click the version label) and on the display (hold the version text on Home).</sub>
-
-<sub>PresentMon is MIT licensed. Weather data comes from <a href="https://open-meteo.com/">Open-Meteo</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, with GeoNames location data. Forecast values are summarized, rounded and optionally converted to Fahrenheit. Open-Meteo's free hosted API has its own noncommercial-use terms. Set in Archivo (SIL Open Font License).</sub>
-
-<sub>The official source and updates are at <a href="https://github.com/Kaayoos/clawpal">Kaayoos/clawpal</a>. ClawPal is independent of Spotify, OpenAI, Anthropic, Intel, Espressif and Waveshare. Spotify, OpenAI/Codex and Anthropic/Claude marks belong to their owners and keep their own brand terms.</sub>
-
+本项目遵循 **GNU GPLv3** 许可证，包含原项目的 [ESP-IDF 链接例外](LICENSES/ESP-IDF-exception.txt)、[Windows SDK 链接例外](LICENSES/Windows-SDK-exception.txt) 与 [插件例外](LICENSES/Plugin-exception.txt)。第三方组件与素材署名见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

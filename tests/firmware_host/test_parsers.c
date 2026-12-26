@@ -197,6 +197,24 @@ static void weather_checks(void)
     check(!weather("[[[[[[[[[[1]]]]]]]]]]", now, &parsed), "deep nesting is rejected before parsing");
     const char truncated[] = "{\"current\":";
     check(!buddy_weather_parse(truncated, sizeof(truncated) - 1, now, &parsed), "unterminated buffer is rejected");
+    char rich[2048];
+    snprintf(rich, sizeof(rich),
+        "{\"utc_offset_seconds\":28800,"
+        "\"current_units\":{\"time\":\"unixtime\",\"temperature_2m\":\"\xc2\xb0" "C\",\"wind_direction_10m\":\"\xc2\xb0\",\"surface_pressure\":\"hPa\",\"visibility\":\"m\"},"
+        "\"current\":{\"time\":%lld,\"temperature_2m\":18,\"weather_code\":1,\"is_day\":1,\"wind_direction_10m\":225,\"surface_pressure\":1016.2,\"uv_index\":4.5,\"visibility\":12000},"
+        "\"daily_units\":{\"time\":\"unixtime\",\"temperature_2m_max\":\"\xc2\xb0" "C\",\"temperature_2m_min\":\"\xc2\xb0" "C\",\"sunrise\":\"unixtime\",\"sunset\":\"unixtime\"},"
+        "\"daily\":{\"time\":[%lld,%lld],\"temperature_2m_max\":[20,21],\"temperature_2m_min\":[10,11],\"weather_code\":[1,2],\"sunrise\":[%lld,%lld],\"sunset\":[%lld,%lld],\"uv_index_max\":[5.1,4.0]}}",
+        (long long)now - 30, (long long)now, (long long)now + 86400,
+        (long long)now - 14400, (long long)now + 72000,
+        (long long)now + 21600, (long long)now + 108000);
+    check(weather(rich, now, &parsed) && parsed.available &&
+          fabsf(parsed.wind_dir_deg - 225.0f) < 0.01f &&
+          fabsf(parsed.pressure_hpa - 1016.2f) < 0.1f &&
+          fabsf(parsed.uv_index - 4.5f) < 0.01f &&
+          fabsf(parsed.visibility_m - 12000.0f) < 1.0f &&
+          parsed.sunrise == (int64_t)now - 14400 && parsed.sunset == (int64_t)now + 21600 &&
+          parsed.daily_count == 2 && fabsf(parsed.days[0].uv_max - 5.1f) < 0.01f,
+          "enriched weather fields (wind dir, pressure, uv, visibility, sunrise/sunset, 7d) parse");
 }
 
 int main(int argc, char **argv)

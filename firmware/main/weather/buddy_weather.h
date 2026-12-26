@@ -5,7 +5,7 @@
 #include "esp_err.h"
 
 #define BUDDY_WEATHER_HOURS 25
-#define BUDDY_WEATHER_DAYS 5
+#define BUDDY_WEATHER_DAYS 7
 #define BUDDY_WEATHER_RESPONSE_CAPACITY 16384
 
 typedef struct {
@@ -16,7 +16,7 @@ typedef struct {
 } buddy_weather_hour_t;
 typedef struct {
     int64_t timestamp;
-    float high_c, low_c, precipitation_probability;
+    float high_c, low_c, precipitation_probability, uv_max;
     int code;
 } buddy_weather_day_t;
 
@@ -26,7 +26,9 @@ typedef struct {
     bool failed;
     bool is_day;
     float temperature_c;
-    float feels_like_c, humidity_percent, wind_kmh, precipitation_mm;
+    float feels_like_c, humidity_percent, wind_kmh, wind_dir_deg, precipitation_mm;
+    float pressure_hpa, uv_index, visibility_m;
+    int64_t sunrise, sunset;
     int code;
     uint32_t age_s;
     int32_t region_utc_offset;

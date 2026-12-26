@@ -36,7 +36,25 @@ foreach($model in $boards){
     if($profile.ToolSha256 -ne $board.ToolSha256){throw 'Inconsistent flash tool checksum'}
     foreach($part in $profile.Parts){if((Get-FileHash -LiteralPath (Join-Path $payload $part.File)).Hash -ne $part.Sha256){throw ('Firmware checksum mismatch: '+$part.File)}}
 }
-Compress-Archive -Path "$payload/*" -DestinationPath (Join-Path $repo 'companion/Payload.zip') -Force
+$payloadZip = Join-Path $repo 'companion/Payload.zip'
+if (Test-Path -LiteralPath $payloadZip) { Remove-Item -LiteralPath $payloadZip -Force }
+Add-Type -AssemblyName System.IO.Compression
+$srcFull = (Get-Item -LiteralPath $payload).FullName.TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar
+$fs = [System.IO.File]::Create($payloadZip)
+try {
+    $arc = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($f in Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName) {
+            $rel = $f.FullName.Substring($srcFull.Length).Replace('\', '/')
+            $entry = $arc.CreateEntry($rel, [System.IO.Compression.CompressionLevel]::Optimal)
+            $es = $entry.Open()
+            try {
+                $ins = [System.IO.File]::OpenRead($f.FullName)
+                try { $ins.CopyTo($es) } finally { $ins.Dispose() }
+            } finally { $es.Dispose() }
+        }
+    } finally { $arc.Dispose() }
+} finally { $fs.Dispose() }
 if (-not $SkipTests) {
     & $Python (Join-Path $repo "tests/test_local_release.py")
     if ($LASTEXITCODE -ne 0) { throw "Release safety checks failed" }

@@ -28,11 +28,11 @@ internal static class UpdateChecks
         Check(FirmwareRelease.ParseVersion("0.10.0")>FirmwareRelease.ParseVersion("0.9.0"),"release versions compare numerically");
         string json=JsonSerializer.Serialize(release,DeviceSettingsClient.Json);
         JsonSerializer.Deserialize<FirmwareRelease>(json,DeviceSettingsClient.Json)!.Validate();Check(json.Contains("min_companion"),"release manifest uses documented JSON field names");
-        Check(GithubFirmware.Repository(" Kaayoos/clawpal ")=="Kaayoos/clawpal","repository field trims surrounding whitespace");
+        Check(GithubFirmware.Repository(" ltao0829/ClawPal-Custom ")=="ltao0829/ClawPal-Custom","repository field trims surrounding whitespace");
         Reject(()=>GithubFirmware.Repository("https://github.com/owner/repo"),"repository field rejects URLs instead of silently changing the source");
-        Check(GithubFirmware.AssetUrl("https://github.com/Kaayoos/clawpal/releases/download/v0.3.0/clawpal-release.json","Kaayoos/clawpal").Host=="github.com","release assets stay in the official repository");
-        Reject(()=>GithubFirmware.AssetUrl("http://github.com/Kaayoos/clawpal/releases/download/v0.3.0/a","Kaayoos/clawpal"),"unencrypted release assets rejected");
-        Reject(()=>GithubFirmware.AssetUrl("https://github.com/attacker/repo/releases/download/v0.3.0/a","Kaayoos/clawpal"),"cross-repository asset rejected");
+        Check(GithubFirmware.AssetUrl("https://github.com/ltao0829/ClawPal-Custom/releases/download/v0.3.0/clawpal-release.json","ltao0829/ClawPal-Custom").Host=="github.com","release assets stay in the official repository");
+        Reject(()=>GithubFirmware.AssetUrl("http://github.com/ltao0829/ClawPal-Custom/releases/download/v0.3.0/a","ltao0829/ClawPal-Custom"),"unencrypted release assets rejected");
+        Reject(()=>GithubFirmware.AssetUrl("https://github.com/attacker/repo/releases/download/v0.3.0/a","ltao0829/ClawPal-Custom"),"cross-repository asset rejected");
         Check(!GithubFirmware.AllowedRedirect(new Uri("https://release-assets.githubusercontent.com.attacker.test/a")),"lookalike asset hosts rejected");
         Check(GithubFirmware.AllowedRedirect(new Uri("https://release-assets.githubusercontent.com/a")),"official GitHub release CDN is allowed");
         Reject(()=>GithubFirmware.Repository("other/project"),"alternate update repositories cannot be selected");
@@ -43,12 +43,12 @@ internal static class UpdateChecks
             if(url.Host=="api.github.com")return Task.FromResult(Api("v0.3.0"));
             return Task.FromResult(System.Text.Encoding.UTF8.GetBytes(json));
         }
-        byte[] Api(string tag,bool draft=false,bool prerelease=false,bool setup=true,string owner="Kaayoos/clawpal"){
+        byte[] Api(string tag,bool draft=false,bool prerelease=false,bool setup=true,string owner="ltao0829/ClawPal-Custom"){
             var names=new List<string>{"clawpal-release.json",FirmwareRelease.AssetName};if(setup)names.Add("ClawPal-Setup.exe");
             return JsonSerializer.SerializeToUtf8Bytes(new {tag_name=tag,draft,prerelease,assets=names.Select(name=>new{name,browser_download_url=$"https://github.com/{owner}/releases/download/{tag}/{name}"})});
         }
         var offer=GithubFirmware.Check(CancellationToken.None,Fetch).GetAwaiter().GetResult();
-        Check(requests.Count==2&&requests[0].AbsoluteUri=="https://api.github.com/repos/Kaayoos/clawpal/releases/latest","update check reads only the official latest release and manifest");
+        Check(requests.Count==2&&requests[0].AbsoluteUri=="https://api.github.com/repos/ltao0829/ClawPal-Custom/releases/latest","update check reads only the official latest release and manifest");
         Check(offer.Release.Version=="0.3.0"&&offer.SetupDownload.AbsolutePath.EndsWith("/ClawPal-Setup.exe"),"complete official release produces firmware and PC update offer");
         void RejectApi(byte[] api,string label)=>Reject(()=>GithubFirmware.Check(CancellationToken.None,(url,_,_)=>Task.FromResult(url.Host=="api.github.com"?api:System.Text.Encoding.UTF8.GetBytes(json))).GetAwaiter().GetResult(),label);
         RejectApi(Api("v0.3.0",draft:true),"draft releases are never offered");
@@ -60,7 +60,7 @@ internal static class UpdateChecks
         Check(!CompanionUpgrade.IsNewer("0.6.0.0",new Version(0,6,0,0)),"same-version installers do not replace the companion");
         Check(!CompanionUpgrade.IsNewer("0.7.0.0",new Version(0,6,0,0)),"downloaded older installers cannot silently downgrade");
         Check(!CompanionUpgrade.IsNewer("invalid",new Version(0,6,0,0)),"unknown installed metadata is not silently overwritten");
-        Check(GithubFirmware.AssetUrl("https://github.com/kaayoos/ClawPal/releases/download/v0.3.0/a","Kaayoos/clawpal").Host=="github.com","GitHub repository case normalization does not block official assets");
+        Check(GithubFirmware.AssetUrl("https://github.com/ltao0829/clawpal-custom/releases/download/v0.3.0/a","ltao0829/ClawPal-Custom").Host=="github.com","GitHub repository case normalization does not block official assets");
         return count;
     }
 }

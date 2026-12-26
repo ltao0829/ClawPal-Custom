@@ -8,6 +8,7 @@
 #include "buddy_numeral_fonts.h"
 #include "buddy_ui_motion.h"
 #include "buddy_weather.h"
+#include "buddy_weather_animation.h"
 #include "buddy_weather_units.h"
 #include "buddy_weather_page.h"
 #include "board.h"
@@ -124,7 +125,9 @@ static void ensure_decoded_photo(void)
     if (decoder.width < w || decoder.height < h) {
         uint32_t zx = (uint32_t)w * LV_IMG_ZOOM_NONE / (uint32_t)decoder.width;
         uint32_t zy = (uint32_t)h * LV_IMG_ZOOM_NONE / (uint32_t)decoder.height;
-        lv_img_set_zoom(ck.photo_img, (uint16_t)LV_MAX(zx, zy));
+        uint32_t zoom = LV_MAX(zx, zy);
+        if (zoom > 4U * LV_IMG_ZOOM_NONE) zoom = 4U * LV_IMG_ZOOM_NONE;
+        lv_img_set_zoom(ck.photo_img, (uint16_t)zoom);
     } else {
         lv_img_set_zoom(ck.photo_img, LV_IMG_ZOOM_NONE);
     }
@@ -474,7 +477,19 @@ static const char *status(char *buffer, size_t size, bool home)
 
 static buddy_mascot_state_t mascot(void)
 {
-    if (buddy_ui_env()->pc_away) return BUDDY_MASCOT_SLEEPING;
+    const buddy_app_env_t *env = buddy_ui_env();
+    if (env->pc_away) return BUDDY_MASCOT_SLEEPING;
+    time_t now = time(NULL);
+    if (now >= 1700000000) {
+        struct tm local;
+        localtime_r(&now, &local);
+        if (local.tm_hour >= 22 || local.tm_hour < 6) return BUDDY_MASCOT_NIGHT;
+        if (local.tm_hour >= 6 && local.tm_hour < 9) return BUDDY_MASCOT_COFFEE;
+    }
+    if (env->weather->available) {
+        buddy_mascot_state_t w = BUDDY_WEATHER_ANIMATION(env->weather->code, env->weather->is_day);
+        if (w == BUDDY_MASCOT_STORM || w == BUDDY_MASCOT_SNOWY || w == BUDDY_MASCOT_RAINY) return w;
+    }
     return buddy_ui_pc_fresh() ? BUDDY_MASCOT_IDLE : BUDDY_MASCOT_SLEEPING;
 }
 

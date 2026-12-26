@@ -447,6 +447,11 @@ static void conn_changed(buddy_connection_state_t state)
 /* Keep out of the Apps launcher grid and Home shortcut rows; opened via status bar tap. */
 static bool never_offered(void) { return false; }
 
+static bool holds_screen(void)
+{
+    return ui_h.shown && (buddy_pair_is_active() || buddy_network_setup_ap_info(NULL, NULL, NULL));
+}
+
 const buddy_app_def_t buddy_hosts_app = {
     .id = BUDDY_APP_HOSTS,
     .key = "hosts",
@@ -460,4 +465,5 @@ const buddy_app_def_t buddy_hosts_app = {
     .second = second,
     .connection = conn_changed,
     .offered = never_offered,
+    .holds_screen = holds_screen,
 };

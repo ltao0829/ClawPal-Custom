@@ -21,7 +21,7 @@ internal static class Uninstaller
         ["InstallLocation"] = Path.GetDirectoryName(executable)!,
         ["UninstallString"] = Quote(executable) + " --uninstall",
         ["QuietUninstallString"] = Quote(executable) + " --uninstall --quiet",
-        ["URLInfoAbout"] = "https://github.com/Kaayoos/clawpal",
+        ["URLInfoAbout"] = "https://github.com/ltao0829/ClawPal-Custom",
         ["NoModify"] = 1,
         ["NoRepair"] = 1,
         ["EstimatedSize"] = (int)Math.Clamp(bytes / 1024, 0, int.MaxValue),

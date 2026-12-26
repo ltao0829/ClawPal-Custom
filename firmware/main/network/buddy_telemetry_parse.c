@@ -111,7 +111,8 @@ static bool parse_auto_open(const cJSON *root, buddy_stats_t *stats)
     stats->auto_open_antigravity = cJSON_IsTrue(antigravity);
     stats->auto_open_gemini = cJSON_IsTrue(gemini);
     stats->auto_open_music = cJSON_IsTrue(music); stats->auto_open_codex = cJSON_IsTrue(codex); stats->auto_open_claude = cJSON_IsTrue(claude);
-    stats->auto_open_apps = stats->auto_open_music || stats->auto_open_codex || stats->auto_open_claude;
+    stats->auto_open_apps = stats->auto_open_music || stats->auto_open_codex || stats->auto_open_claude ||
+                            stats->auto_open_antigravity || stats->auto_open_gemini;
     stats->auto_open_printer = printer ? cJSON_IsTrue(printer) : stats->auto_open_apps;
     stats->auto_open_apps |= stats->auto_open_printer;
     return true;
@@ -207,6 +208,7 @@ bool buddy_telemetry_parse(const char *payload, size_t length, buddy_stats_t *st
                  buddy_json_bool(root, "away", &stats->away) &&
                  buddy_json_text(root, "context_app", stats->context_app, sizeof(stats->context_app)) &&
                  buddy_json_uint32(root, "context_seq", INT_MAX, &stats->context_seq) &&
+                 buddy_json_uint32(root, "auto_home_seconds", 3600, &stats->auto_home_seconds) &&
                  buddy_json_text(root, "standby_mode", stats->standby_mode, sizeof(stats->standby_mode)) &&
                  buddy_json_uint32(root, "standby_photo_id", INT_MAX, &stats->standby_photo_id) &&
                  buddy_json_bool(root, "break_due", &stats->break_due) &&

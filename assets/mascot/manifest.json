@@ -14,9 +14,9 @@
     "timing": "Implementation choice; source assets did not include timing metadata"
   },
   "sourceColorsIncludingTransparency": 16,
-  "uniqueEncodedFrames": 142,
-  "encodedPixelAndPaletteBytes": 172672,
-  "verifiedRoundtripPixels": 1437696,
+  "uniqueEncodedFrames": 168,
+  "encodedPixelAndPaletteBytes": 204288,
+  "verifiedRoundtripPixels": 1990656,
   "files": {
     "crab_carrying_sheet.png": {
       "sha256": "a658c580cf4fff457cdc57bb4ff89f135afe2b039aeb6a5de2a90b0a117d3f31",
@@ -26,13 +26,25 @@
       "sha256": "6a2fd288aae3a5fde8ac3028dcbc11bc0cde68425eeff6d4d0e7c3c9a9b1a425",
       "bytes": 5998
     },
+    "crab_coffee_sheet.png": {
+      "sha256": "b9139ee06a1056c5f7c7535b1b72a69d5a3de3d50ec36f3171228b6c7bc20736",
+      "bytes": 4939
+    },
     "crab_error_sheet.png": {
       "sha256": "5d394ee15b174cd36e81ec9c3db0910c236e4c095564274351130941a01a8326",
       "bytes": 4694
     },
+    "crab_gaming_sheet.png": {
+      "sha256": "e43e24207595fdb2a9a66f751f7fa56ab07d4d7e291ee4677e8ed8acdc261148",
+      "bytes": 5051
+    },
     "crab_happy_sheet.png": {
       "sha256": "1ae6ec4c1ec8cc7ff26feb5d7453021e3dd4776a50d46dc9a5f1acd52e9adcf9",
       "bytes": 5739
+    },
+    "crab_hot_sheet.png": {
+      "sha256": "0f1a7ea91de27be00b94a03a796fa4bc840e0511770b10e8f4d303baa05791e9",
+      "bytes": 5109
     },
     "crab_idle_sheet.png": {
       "sha256": "d6526487a8bb326603def10f4f221bb74d780e5a96d7cd84932d47ec1be7fdba",
@@ -53,6 +65,14 @@
     "crab_sleeping_sheet.png": {
       "sha256": "f54882004a4f0cba7fd9888374e8e7f5ca54b96a1c50fab2a8b331a5365b35e8",
       "bytes": 3973
+    },
+    "crab_snowy_sheet.png": {
+      "sha256": "5a157ea806303bab49ff14ee8b7a59003a570834e81352db26bb598a3c842401",
+      "bytes": 6300
+    },
+    "crab_storm_sheet.png": {
+      "sha256": "d7b74807946b2be19a70580b4fc00985f552b71b84039a2812946e6705508308",
+      "bytes": 5926
     },
     "crab_sunny_sheet.png": {
       "sha256": "e2c3c73e07cf097b487c72830571ad1f48668cd95191a0a2068a4c1d165e6a39",

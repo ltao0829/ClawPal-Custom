@@ -33,7 +33,7 @@ class ReleaseTests(unittest.TestCase):
         folder.mkdir(parents=True)
         models, rows = [], []
         for i in range(7):
-            model = {'Id': 'board-' + str(i), 'AssetName': f'clawpal-{i}.bin', 'MaxBytes': 1024, 'Layout': 'ota-v1'}
+            model = {'Id': 'board-' + str(i), 'AssetName': f'clawpal-{i}.bin', 'MaxBytes': 1024, 'Layout': 'ota-v1', 'FlashBytes': 16 * 1048576}
             data = bytearray(400)
             data[0] = 0xe9
             data[12] = 9
@@ -78,6 +78,19 @@ class ReleaseTests(unittest.TestCase):
     def test_seven_board_package(self):
         folder, catalog = self.payload()
         self.assertEqual(len(release.validate_payload(folder, '1.2.3', catalog)), 11)
+
+    def test_flash_mb_filter_in_validate_payload(self):
+        folder, catalog = self.payload()
+        for board in catalog['Boards']:
+            board['FlashBytes'] = 16 * 1048576
+        catalog['Boards'].append({'Id': 'board-8m', 'AssetName': 'clawpal-8m.bin', 'MaxBytes': 1024, 'Layout': 'ota-8m-v1', 'FlashBytes': 8 * 1048576})
+        (self.root / 'boards/catalog.json').write_text(json.dumps(catalog))
+        with patch.dict(release.os.environ, {'CLAWPAL_FLASH_MB': '16'}):
+            self.assertEqual(len(release.validate_payload(folder, '1.2.3', catalog)), 11)
+        with patch.dict(release.os.environ, {}, clear=False):
+            release.os.environ.pop('CLAWPAL_FLASH_MB', None)
+            with self.assertRaisesRegex(ValueError, 'board firmware'):
+                release.validate_payload(folder, '1.2.3', catalog)
 
     def test_plugin_sdk_is_a_release_asset(self):
         folder, catalog = self.payload()
@@ -243,7 +256,7 @@ class ReleaseTests(unittest.TestCase):
         (self.root / 'payload/boards').mkdir(parents=True)
         models = []
         for i in range(2):
-            model = {'Id': f'board-{i}', 'MaxBytes': 1024}
+            model = {'Id': f'board-{i}', 'MaxBytes': 1024, 'FlashBytes': 16 * 1048576}
             image = self.root / f'payload/firmware/board-{i}/clawpal.bin'
             image.parent.mkdir(parents=True)
             image.write_bytes(b'unsigned')

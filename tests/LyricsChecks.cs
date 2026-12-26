@@ -137,7 +137,7 @@ internal static class LyricsChecks
             "LRCLIB: /api/get escapes the title, sends the length and leaves out an empty album");
         Check(requests[1].RequestUri!.AbsolutePath == "/api/search", "LRCLIB: a 404 falls back to /api/search");
         var agent = requests[0].Headers.UserAgent.ToString();
-        Check(agent.StartsWith("ClawPal/") && agent.Contains("https://github.com/Kaayoos/clawpal") && !agent.Contains('@') && !agent.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase),
+        Check(agent.StartsWith("ClawPal/") && agent.Contains("https://github.com/ltao0829/ClawPal-Custom") && !agent.Contains('@') && !agent.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase),
             "LRCLIB: the User-Agent names ClawPal and its repository, nothing personal");
         var busy = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
         busy.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(30));

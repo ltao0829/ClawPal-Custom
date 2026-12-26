@@ -30,6 +30,8 @@ public sealed class Connection : IDisposable
     public PrinterMonitor Printers { get; }
     // Screen Pin's pins; made from the tray or the shortcut, sent to the Pins app (11).
     public ScreenPins Pins { get; }
+    internal bool MediaHasRealTimeline { get; private set; }
+    internal string MediaSource { get; private set; } = "";
     private void SetMaintenance(bool value){maintenance=value;IsConnected=false;CancelSession();}
     public Connection(Configuration config) { this.config = config; Settings=new(config); Updates=new(config,Settings,SetMaintenance); paused = config.Paused; autoOpen = config.AutoOpening;
         Printers = new() { Enabled = () => !paused && config.DisplaySettings?.Enabled(DisplayApps.Printer) != false };
@@ -40,7 +42,8 @@ public sealed class Connection : IDisposable
         try { var board = BoardCatalog.Get(config.BoardId); return (board.Width, board.Height); }
         catch (IOException) { return (800, 480); }
     }
-    public void SetPaused(bool value) { paused = value; if(value)IsConnected=false; CancelSession(); }
+    public void SetPaused(bool value) { if (paused == value) return; paused = value; if (value) IsConnected = false; CancelSession(); }
+    public void Reconnect() { paused = false; IsConnected = false; CancelSession(); }
     public void SetAutoOpen(AutoOpenChoice value) { autoOpen = value; }
     // Wakes the telemetry loop right away (e.g., after saving PC-side settings like lyrics font size).
     public void Refresh() { try { if (nudge.CurrentCount == 0) nudge.Release(); } catch (SemaphoreFullException) { } }
@@ -123,7 +126,7 @@ public sealed class Connection : IDisposable
             IntervalSeconds = () => config.PhotoIntervalSeconds,
             Active = () => string.Equals(config.StandbyMode, "photo", StringComparison.OrdinalIgnoreCase),
         };
-        long activeSeconds = 0;
+        long activeMs = 0;
         long awaySinceMs = 0;
         long lastActiveTickMs = MonotonicClock.NowMs;
         Log.Write($"Companion started; GPU source: {metrics.GpuProviderName}. {metrics.CpuTemperatureStatus}");
@@ -173,7 +176,7 @@ public sealed class Connection : IDisposable
                             Nudge();
                             return new(cmd.Id, true, "");
                         case "pet_rested":
-                            Interlocked.Exchange(ref activeSeconds, 0);
+                            Interlocked.Exchange(ref activeMs, 0);
                             Nudge();
                             return new(cmd.Id, true, "");
                         default:
@@ -257,6 +260,8 @@ public sealed class Connection : IDisposable
                         if (lyricsOn && uploadsIdle && clockTask is null && lyricsTask is null && MonotonicClock.NowMs >= clockSyncAt)
                             clockTask = SyncClockAsync(attempt.Token);
                         var music = media.Snapshot;
+                        MediaHasRealTimeline = media.HasRealTimeline;
+                        MediaSource = music.Source;
                         LyricsStats? lyricsStats = null;
                         LyricsDocument? lyricsDocument = null;
                         if (lyricsOn && music.Available && media.Playback is { } playback)
@@ -279,24 +284,24 @@ public sealed class Connection : IDisposable
                                 config.LyricsAutoOpen, offsetMs, config.BilingualLyrics);
                         }
                         long tickNowMs = MonotonicClock.NowMs;
-                        long deltaS = Math.Clamp((tickNowMs - lastActiveTickMs) / 1000, 0, 10);
+                        long deltaMs = Math.Clamp(tickNowMs - lastActiveTickMs, 0, 10_000);
                         lastActiveTickMs = tickNowMs;
                         if (away)
                         {
                             if (awaySinceMs == 0) awaySinceMs = tickNowMs;
-                            else if (tickNowMs - awaySinceMs >= 120_000) Interlocked.Exchange(ref activeSeconds, 0);
+                            else if (tickNowMs - awaySinceMs >= 120_000) Interlocked.Exchange(ref activeMs, 0);
                         }
                         else
                         {
                             awaySinceMs = 0;
-                            if (deltaS > 0) Interlocked.Add(ref activeSeconds, deltaS);
+                            if (deltaMs > 0) Interlocked.Add(ref activeMs, deltaMs);
                         }
-                        int activeMin = (int)Math.Clamp(Interlocked.Read(ref activeSeconds) / 60, 0, 1440);
+                        int activeMin = (int)Math.Clamp(Interlocked.Read(ref activeMs) / 60_000, 0, 1440);
                         bool breakDue = config.BreakReminderMinutes > 0 && activeMin >= config.BreakReminderMinutes;
                         var (ctxApp, ctxSeq) = contextTracker.Sample(
                             away ? "" : ContextSwitchTracker.ForegroundProcessName(),
-                            gaming.Snapshot?.Active == true,
-                            music.Available && music.Playing,
+                            !away && gaming.Snapshot?.Active == true,
+                            !away && music.Available && music.Playing,
                             ContextSwitchConfig.From(config),
                             tickNowMs);
                         var currentStandbyPhoto = standbyPhotos.Refresh();
@@ -312,8 +317,9 @@ public sealed class Connection : IDisposable
                             Mixer = config.DisplaySettings?.Enabled(DisplayApps.Audio) != false ? MixerSnapshot(mixer) : null,
                             Printer = Printers.Snapshot(),
                             Pins = Pins.Snapshot(),
-                            ContextApp = ctxSeq > 0 ? ctxApp : null,
+                            ContextApp = ctxApp,
                             ContextSeq = ctxSeq > 0 ? ctxSeq : null,
+                            AutoHomeSeconds = config.AutoReturnHomeEnabled ? Math.Clamp(config.AutoReturnHomeSeconds, 15, 3600) : null,
                             StandbyMode = config.StandbyMode is "classic" or "art" or "photo" ? config.StandbyMode : "art",
                             StandbyPhotoId = currentStandbyPhoto?.Id,
                             BreakDue = breakDue ? true : null,
@@ -395,7 +401,7 @@ public sealed class Connection : IDisposable
                                 uploadedFontDoc = document.Kind == LyricsKind.Synced && lyricsFontSupported ? document.Id : 0;
                                 uploadedFontSize = document.Kind == LyricsKind.Synced && lyricsFontSupported ? targetFontSize : 0;
                                 lyricsTaskIsFontOnly = false;
-                                lyricsTask = UploadLyricsAsync(document, targetFontSize, () => lyricsFontSupported, () => lyricsFontSupported = false, attempt.Token);
+                                lyricsTask = UploadLyricsAsync(document, targetFontSize, () => lyricsFontSupported, () => lyricsFontSupported = false, () => { uploadedFontDoc = 0; uploadedFontSize = 0; lyricsRetryAt = Environment.TickCount64 + 15000; }, attempt.Token);
                             }
                             else if (lyricsFontSupported && document.Kind == LyricsKind.Synced &&
                                      (uploadedFontDoc != document.Id || uploadedFontSize != targetFontSize))
@@ -574,7 +580,7 @@ public sealed class Connection : IDisposable
     // One song's lyrics, sent once; telemetry then only carries reference points. Returns null
     // when the firmware predates lyrics, so this connection stops trying. After /lyrics succeeds,
     // also uploads the per-track CLF1 glyph atlas at `fontSizePx` when supported (non-fatal on failure).
-    private async Task<bool?> UploadLyricsAsync(LyricsDocument document, int fontSizePx, Func<bool> fontSupported, Action disableFont, CancellationToken cancellationToken)
+    private async Task<bool?> UploadLyricsAsync(LyricsDocument document, int fontSizePx, Func<bool> fontSupported, Action disableFont, Action fontFailed, CancellationToken cancellationToken)
     {
         try
         {
@@ -588,7 +594,10 @@ public sealed class Connection : IDisposable
             if (!response.IsSuccessStatusCode) return false;
 
             if (fontSupported() && document.Kind == LyricsKind.Synced)
-                await PostLyricsFontAsync(http, endpoint, document, fontSizePx, disableFont, cancellationToken);
+            {
+                var fontOk = await PostLyricsFontAsync(http, endpoint, document, fontSizePx, disableFont, cancellationToken);
+                if (fontOk == false) fontFailed();
+            }
             return true;
         }
         catch (Exception error) when (error is IOException or HttpRequestException or SocketException || (error is TaskCanceledException && !cancellationToken.IsCancellationRequested))

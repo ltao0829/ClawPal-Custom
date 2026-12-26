@@ -34,7 +34,7 @@ public sealed class LrclibClient
     private DateTimeOffset blockedUntil = DateTimeOffset.MinValue;
 
     public static string UserAgent =>
-        $"ClawPal/{typeof(LrclibClient).Assembly.GetName().Version?.ToString(3) ?? "0"} (https://github.com/Kaayoos/clawpal)";
+        $"ClawPal/{typeof(LrclibClient).Assembly.GetName().Version?.ToString(3) ?? "0"} (https://github.com/ltao0829/ClawPal-Custom)";
 
     public LrclibClient(HttpMessageHandler? handler = null)
     {

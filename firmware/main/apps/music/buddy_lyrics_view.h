@@ -19,6 +19,7 @@ void buddy_lyrics_view_set_font(uint8_t *data, size_t size);
 /* The latest telemetry; title and artist label the open view. */
 void buddy_lyrics_view_update(const buddy_lyrics_sync_t *sync, const char *title, const char *artist);
 void buddy_lyrics_view_set_open(bool open);
+void buddy_lyrics_view_set_visible(bool visible);
 bool buddy_lyrics_view_is_open(void);
 #include "buddy_app.h"
 

@@ -53,7 +53,7 @@ public sealed record ReleaseOffer(FirmwareRelease Release,Uri Download,Uri Setup
 
 internal static class GithubFirmware
 {
-    public const string DefaultRepository="Kaayoos/clawpal";
+    public const string DefaultRepository="ltao0829/ClawPal-Custom";
     public static string Repository(string value)
     {
         if(!string.Equals(value?.Trim(),DefaultRepository,StringComparison.OrdinalIgnoreCase))throw new ArgumentException(L.Text("official_updates_only"));
@@ -140,12 +140,18 @@ public sealed class FirmwareUpdates(Configuration config,DeviceSettingsClient se
     public string ReleaseStatus { get=>L.Retranslate(releaseStatusText);private set=>releaseStatusText=value; }
     public void ReportProblem(Exception error){Status=error is OperationCanceledException?L.Text("the_request_timed_out_reconnect_the_display_and_try"):error.Message;}
     public string Repository=>GithubFirmware.DefaultRepository;
-    public string? AvailableCompanionVersion=>offer is { } found && FirmwareRelease.ParseVersion(found.Release.Version)>typeof(FirmwareUpdates).Assembly.GetName().Version?found.Release.Version:null;
-    public string? NotificationVersion=>AvailableCompanionVersion??AvailableVersion;
-    public bool CompanionRequired=>offer is { } found && FirmwareRelease.ParseVersion(found.Release.MinCompanion)>typeof(FirmwareUpdates).Assembly.GetName().Version;
-    public Uri ReleasePage=>new("https://github.com/"+GithubFirmware.DefaultRepository+"/releases"+(offer is { } found?"/tag/v"+found.Release.Version:"/latest"));
-    public string? AvailableVersion => offer is { } found && Device is { } device && FirmwareRelease.ParseVersion(found.Release.Version)>FirmwareRelease.ParseVersion(device.Version)?found.Release.Version:null;
-    public bool BundledNewer => Device is { } device && FirmwareRelease.ParseVersion(Installer.BundledVersion)>FirmwareRelease.ParseVersion(device.Version);
+    private static bool TryParseVersion(string? text, out Version? version)
+    {
+        if (string.IsNullOrWhiteSpace(text)) { version = null; return false; }
+        try { version = FirmwareRelease.ParseVersion(text); return true; }
+        catch (IOException) { version = null; return false; }
+    }
+    public string? AvailableCompanionVersion => offer is { } found && TryParseVersion(found.Release.Version, out var v) && v > typeof(FirmwareUpdates).Assembly.GetName().Version ? found.Release.Version : null;
+    public string? NotificationVersion => AvailableCompanionVersion ?? AvailableVersion;
+    public bool CompanionRequired => offer is { } found && TryParseVersion(found.Release.MinCompanion, out var v) && v > typeof(FirmwareUpdates).Assembly.GetName().Version;
+    public Uri ReleasePage => new("https://github.com/" + GithubFirmware.DefaultRepository + "/releases" + (offer is { } found ? "/tag/v" + found.Release.Version : "/latest"));
+    public string? AvailableVersion => offer is { } found && Device is { } device && TryParseVersion(found.Release.Version, out var rv) && TryParseVersion(device.Version, out var dv) && rv > dv ? found.Release.Version : null;
+    public bool BundledNewer => Device is { } device && TryParseVersion(Installer.BundledVersion, out var bv) && TryParseVersion(device.Version, out var dv) && bv > dv;
     private async Task<(HttpClient,Uri)> Open(CancellationToken token)
     {
         var endpoint=await Connection.DiscoverAsync(config,token)??throw new IOException(L.Text("display_offline_connect_it_to_the_same_local_network"));

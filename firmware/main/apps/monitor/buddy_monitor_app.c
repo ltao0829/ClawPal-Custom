@@ -684,6 +684,25 @@ static const char *status(char *buffer, size_t size, bool home)
 
 static void small_crab(const lv_img_dsc_t *frame) { lv_img_set_src(mo.mascot, frame); }
 
+/* Match the Monitor header crab to gaming, thermal/high load, active work, or idle. */
+static buddy_mascot_state_t mascot(void)
+{
+    const buddy_app_env_t *env = buddy_ui_env();
+    if (env->pc_away) return BUDDY_MASCOT_SLEEPING;
+    if (!buddy_ui_pc_fresh() || !env->have_stats) return BUDDY_MASCOT_STATE_COUNT;
+    const buddy_stats_t *s = env->stats;
+    if (s->game.active) return BUDDY_MASCOT_GAMING;
+    if ((isfinite(s->cpu_usage) && s->cpu_usage >= 85.0f) ||
+        (isfinite(s->gpu_usage) && s->gpu_usage >= 88.0f) ||
+        (isfinite(s->cpu_temperature) && s->cpu_temperature >= 85.0f) ||
+        (isfinite(s->gpu_temperature) && s->gpu_temperature >= 83.0f))
+        return BUDDY_MASCOT_HOT;
+    if ((isfinite(s->cpu_usage) && s->cpu_usage >= 45.0f) ||
+        (isfinite(s->gpu_usage) && s->gpu_usage >= 45.0f))
+        return BUDDY_MASCOT_WORKING;
+    return BUDDY_MASCOT_IDLE;
+}
+
 /* The crab hops in at the foot of the page as the Monitor opens. */
 static bool hop(lv_obj_t **actor, int *rest_y, buddy_mascot_state_t *state)
 {
@@ -716,6 +735,6 @@ const buddy_app_def_t buddy_monitor_app = {
     .create = create, .layout = layout, .theme = theme,
     .show = show, .enter = enter, .settle = settle, .opened = opened,
     .update = update, .connection = connection, .refresh = refresh, .second = second, .time_changed = time_changed,
-    .animate = animate, .status = status, .small_crab = small_crab, .hop = hop,
+    .animate = animate, .status = status, .mascot = mascot, .small_crab = small_crab, .hop = hop,
     .footer = footer, .footer_button = footer_button, .footer_clicked = footer_clicked,
 };

@@ -358,7 +358,7 @@ internal sealed class TrayContext : ApplicationContext
     private void ShowSetup() {
         if(setup?.Busy==true) { setup.Show();setup.Activate();return; }
         if(StartupContract.ShouldShowSettings(config.SetupComplete,config.Token.Length==64)) {
-            if(settings is null || settings.IsDisposed) { settings=new SettingsForm(config,connection);settings.OpenInstaller+=ShowInstaller;settings.PinShortcutChanged+=()=>{ApplyPinShortcut();return pinHotkey.Registered;}; }
+            if(settings is null || settings.IsDisposed) { settings=new SettingsForm(config,connection);settings.OpenInstaller+=ShowInstaller;settings.PinShortcutChanged+=()=>{ApplyPinShortcut();return !connection.Pins.HotkeyTaken;}; }
             settings.Show();settings.WindowState=FormWindowState.Normal;settings.Activate();
         } else ShowInstaller();
     }

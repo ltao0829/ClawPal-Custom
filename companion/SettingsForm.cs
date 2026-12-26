@@ -17,7 +17,8 @@ internal sealed partial class SettingsForm : ClawWindow
     private DeviceSettings draft;
     private string pcLanguage;
     private AutoOpenChoice auto = AutoOpenChoice.All(false);
-    private bool startup, paused, deviceDirty, pcDirty, saving, shortcutsDirty;
+    private bool startup, paused, deviceDirty, pcDirty, saving, shortcutsDirty, autoHomeEnabled;
+    private int autoHomeSeconds;
     /* Each app's unsaved choices on Settings > Apps (Apps/*.cs), applied to the configuration on Save. */
     private readonly Dictionary<string, (object Value, Action<Configuration> Apply)> appChoices = new();
     private ShortcutDeck shortcutDeck;
@@ -50,6 +51,7 @@ internal sealed partial class SettingsForm : ClawWindow
     {
         this.config = config; this.connection = connection; pcLanguage = L.Normalize(config.CompanionLanguage); this.preview = preview; wireless = connection.Settings;
         draft = config.DisplaySettings ?? DeviceSettings.FromConfiguration(config); shortcutDeck = config.Shortcuts ?? ShortcutDeck.Starter(draft.Language); auto = config.AutoOpening; paused = config.Paused; startup = !preview && Startup.Enabled;
+        autoHomeEnabled = config.AutoReturnHomeEnabled; autoHomeSeconds = Math.Clamp(config.AutoReturnHomeSeconds, 15, 3600);
         L.SetVariant(draft.Theme);
         Text = L.Text("clawpal_your_desk_companion"); ClientSize = new(1140, 800); AutoScaleMode = AutoScaleMode.Dpi;
         using (var stream = typeof(SettingsForm).Assembly.GetManifestResourceStream("ClawPal.Companion.CrabIcon")) if (stream is not null) Icon = new Icon(stream);
@@ -143,7 +145,7 @@ internal sealed partial class SettingsForm : ClawWindow
     }
     private void Dirty(bool device)
     {
-        if (device) deviceDirty = true; else pcDirty = true; status.Text = L.Text("you_have_unsaved_changes"); save.Enabled = !saving; if (moment is "happy" or "error") SetMoment(null);
+        if (device) deviceDirty = true; else pcDirty = true; status.ForeColor = ClawTheme.Warning; status.Text = L.Text("you_have_unsaved_changes"); save.Enabled = !saving; if (moment is "happy" or "error") SetMoment(null);
     }
     private void SetDraft(DeviceSettings value)
     {
@@ -202,7 +204,7 @@ internal sealed partial class SettingsForm : ClawWindow
         var mark = new AboutMark(L.Text("clawpal"), typeof(SettingsForm).Assembly.GetName().Version?.ToString(3) ?? "") { Height = 104 };
         var about = p.Add(new ClawSection());
         about.Add(mark, 18);
-        about.Add(Row(520, (Link("minimalpulse.com", "https://minimalpulse.com/"), 0), (Link("github.com/Kaayoos/clawpal", "https://github.com/Kaayoos/clawpal"), 0)), 16);
+        about.Add(Row(520, (Link("minimalpulse.com", "https://minimalpulse.com/"), 0), (Link("github.com/Kaayoos/clawpal", "https://github.com/Kaayoos/clawpal"), 0), (Link("github.com/ltao0829/ClawPal-Custom", "https://github.com/ltao0829/ClawPal-Custom"), 0)), 16);
         var news = new ClawButton { Text = L.Text("whats_new_title"), Primary = true }; news.Click += (_, _) => ShowPage(SettingsPage.WhatsNew);
         about.Add(Row(0, (news, 230)), 16);
         about.Add(ClawTheme.Label(L.Text("about_license"), 400, ClawTheme.Body, false, 22));
@@ -472,6 +474,13 @@ internal sealed partial class SettingsForm : ClawWindow
         offline.SelectedIndex = offline.Items.Cast<DisplayApp>().ToList().FindIndex(c => c.Key == (draft.Enabled(draft.OfflineApp) ? draft.OfflineApp : DisplayApps.Home.Key));
         offline.SelectedIndexChanged += (_, _) => { if (offline.SelectedItem is DisplayApp c) SetDraft(draft with { OfflineApp = c.Key }); };
         offlineCard.Add(offline); offlineCard.Add(Note(L.Text("clock_is_the_default_a_running_timer_delays_automatic")));
+
+        var autoHomeCard = p.Add(new ClawSection(L.Text("auto_return_home_card")));
+        var homeDelay = new ClawTimeInput { Minimum = 15, Maximum = 3600, Step = 15, Format = ClawNumberFormat.Duration, Value = autoHomeSeconds, Enabled = autoHomeEnabled, AccessibleName = L.Text("auto_return_home_delay") };
+        homeDelay.ValueChanged += (_, _) => { autoHomeSeconds = homeDelay.Value; Dirty(false); };
+        autoHomeCard.Add(Switch(L.Text("auto_return_home_switch"), autoHomeEnabled, value => { autoHomeEnabled = value; homeDelay.Enabled = value; Dirty(false); }), 14);
+        autoHomeCard.Add(Row(560, (Column(Caption(L.Text("auto_return_home_delay")), homeDelay, Note(L.Text("15_seconds_to_60_minutes"))), 0)));
+        autoHomeCard.Add(Note(L.Text("auto_return_home_note")));
     }
     private void PcPage()
     {
@@ -518,7 +527,7 @@ internal sealed partial class SettingsForm : ClawWindow
         _ = picker.LoadAsync();
 
         var maintenance = p.Add(new ClawSection(L.Text("maintenance"), L.Text("usb_is_for_initial_installation_and_recovery_updates_work")));
-        var pairWireless = new ClawButton() { Text = "无线配对新板子" };
+        var pairWireless = new ClawButton() { Text = L.Text("wireless_pair_new_board") };
         pairWireless.Click += (_, _) =>
         {
             using var dlg = new WirelessPairDialog();
@@ -528,9 +537,11 @@ internal sealed partial class SettingsForm : ClawWindow
                 config.PairValue(res.Token, res.DeviceId);
                 config.LastAddress = res.Address;
                 config.SetupComplete = true;
+                config.Paused = false;
+                paused = false;
                 config.Save();
-                connection.SetPaused(false);
-                status.Text = "无线配对成功，正在连接...";
+                connection.Reconnect();
+                status.Text = L.Text("wireless_pair_success_connecting");
                 SetMoment("happy");
             }
         };
@@ -611,15 +622,15 @@ internal sealed partial class SettingsForm : ClawWindow
         {
             draft.Validate(); shortcutDeck.Validate();
             if (preview) { deviceDirty = pcDirty = shortcutsDirty = false; pluginValues.Clear(); status.Text = L.Text("preview_only_no_settings_changed"); SetMoment("happy"); return; }
-            if (pcDirty) { Startup.Set(startup); foreach (var (_, choice) in appChoices) choice.Apply(config); appChoices.Clear(); config.SetAutoOpen(auto); config.Paused = paused; config.CompanionLanguage = pcLanguage; config.Save(); L.SetLanguage(pcLanguage); connection.SetAutoOpen(auto); connection.SetPaused(paused); connection.Refresh(); pcDirty = false;
+            if (pcDirty) { Startup.Set(startup); foreach (var (_, choice) in appChoices) choice.Apply(config); appChoices.Clear(); config.SetAutoOpen(auto); config.Paused = paused; config.CompanionLanguage = pcLanguage; config.AutoReturnHomeEnabled = autoHomeEnabled; config.AutoReturnHomeSeconds = Math.Clamp(autoHomeSeconds, 15, 3600); config.Save(); L.SetLanguage(pcLanguage); connection.SetAutoOpen(auto); connection.SetPaused(paused); connection.Refresh(); pcDirty = false;
                 if (PinShortcutChanged?.Invoke() == false) pinTaken = true; }
             if (shortcutsDirty) { config.SetShortcuts(shortcutDeck); connection.ShortcutsChanged(); shortcutsDirty = false; }
             if (deviceDirty) { config.SetDisplaySettings(draft); deviceDirty = false; }
             if (config.SettingsPending) { using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(16)); await wireless.SyncAsync(timeout.Token); }
             await SavePluginSettings();
             // Saved, but another app already owns the pin shortcut: say so rather than fail silently.
-            if (pinTaken) { status.Text = L.Text("pin_shortcut_taken", config.PinShortcut.Text()); SetMoment("error"); pinTaken = false; }
-            else { status.Text = L.Text("saved_your_desk_your_way"); SetMoment("happy"); }
+            if (pinTaken) { status.ForeColor = ClawTheme.Warning; status.Text = L.Text("pin_shortcut_taken", config.PinShortcut.Text()); SetMoment("error"); pinTaken = false; }
+            else { status.ForeColor = ClawTheme.Muted; status.Text = L.Text("saved_your_desk_your_way"); SetMoment("happy"); }
         }
         catch (Exception e) { status.Text = config.SettingsPending ? L.Text("saved_on_this_pc") + DeviceSettingsClient.FailureMessage(e) : e.Message; SetMoment(e is ArgumentException ? "error" : null); }
         finally { saving = false; if (pluginValues.Count > 0) pcDirty = true; save.Enabled = deviceDirty || pcDirty; }

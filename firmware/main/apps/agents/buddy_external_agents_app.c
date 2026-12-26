@@ -924,9 +924,22 @@ static const char *ext_tile_status(char *buffer, size_t size, const buddy_extern
 static buddy_mascot_state_t ext_mood(const buddy_external_agent_t *data)
 {
     if (buddy_ui_env()->pc_away) return BUDDY_MASCOT_SLEEPING;
-    if (buddy_ui_pc_fresh() && (strcmp(data->status, "error") == 0 || strcmp(data->status, "failed") == 0))
+    if (!buddy_ui_pc_fresh()) return BUDDY_MASCOT_IDLE;
+    if (strcmp(data->status, "error") == 0 || strcmp(data->status, "failed") == 0)
         return BUDDY_MASCOT_ERROR;
-    return buddy_ui_pc_fresh() && data->present && data->running ? BUDDY_MASCOT_TYPING : BUDDY_MASCOT_IDLE;
+    if (data->available && !data->stale) {
+        for (uint32_t i = 0; i < data->item_count && i < 3; ++i)
+            if (strcmp(data->items[i].state, "waiting") == 0) return BUDDY_MASCOT_THINKING;
+        if (data->working_count > 0) return BUDDY_MASCOT_TYPING;
+    }
+    if (data->usage.available && !data->usage.stale) {
+        for (uint8_t i = 0; i < data->usage.group_count && i < BUDDY_EXT_USAGE_GROUPS; ++i) {
+            const buddy_codex_window_t *w = &data->usage.groups[i].primary;
+            if (w->available && isfinite(w->remaining_percent) && w->remaining_percent <= 10.0f)
+                return BUDDY_MASCOT_HOT;
+        }
+    }
+    return data->present && data->running ? BUDDY_MASCOT_COFFEE : BUDDY_MASCOT_IDLE;
 }
 
 static unsigned ext_footer(ext_view_t *view, char *buffer, size_t size, bool chip)

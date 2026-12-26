@@ -17,6 +17,12 @@ static float optional_reading(const cJSON *values, const cJSON *units, const cha
     return number_in(v,low,high) && cJSON_IsString(u) && strcmp(u->valuestring,unit)==0 ? (float)v->valuedouble : NAN;
 }
 
+static float optional_number(const cJSON *values, const char *key, double low, double high)
+{
+    const cJSON *v=cJSON_GetObjectItemCaseSensitive(values,key);
+    return number_in(v,low,high) ? (float)v->valuedouble : NAN;
+}
+
 static bool bounded_nesting(const char *json, size_t size)
 {
     unsigned depth = 0;
@@ -101,16 +107,29 @@ static void parse_days(const cJSON *root,time_t now,buddy_weather_t *out)
     if(!number_in(offset,-43200,50400) || offset->valuedouble!=offset->valueint || !cJSON_IsArray(times) || count<1 || count>16 ||
        !unit_is(units,"time","unixtime") || !unit_is(units,"temperature_2m_max","\xc2\xb0" "C") || !unit_is(units,"temperature_2m_min","\xc2\xb0" "C"))return;
     const cJSON *high=array(daily,"temperature_2m_max",count), *low=array(daily,"temperature_2m_min",count), *codes=array(daily,"weather_code",count), *prob=array(daily,"precipitation_probability_max",count);
+    const cJSON *sunrises=array(daily,"sunrise",count), *sunsets=array(daily,"sunset",count), *uvs=array(daily,"uv_index_max",count);
     if(!high || !low || !codes)return;
     out->region_utc_offset=offset->valueint;
-    bool probability_unit=unit_is(units,"precipitation_probability_max","%");int64_t previous=0;
+    bool probability_unit=unit_is(units,"precipitation_probability_max","%");
+    bool sun_unix=unit_is(units,"sunrise","unixtime") && unit_is(units,"sunset","unixtime");
+    int64_t today=((int64_t)now+out->region_utc_offset)/86400;
+    int64_t previous=0;
     for(int i=0;i<count && out->daily_count<BUDDY_WEATHER_DAYS;i++){
         const cJSON *t=cJSON_GetArrayItem(times,i), *h=cJSON_GetArrayItem(high,i), *l=cJSON_GetArrayItem(low,i), *c=cJSON_GetArrayItem(codes,i), *p=cJSON_GetArrayItem(prob,i);
-        if(!number_in(t,(double)now-86400,(double)now+7*86400) || t->valuedouble!=(double)(int64_t)t->valuedouble || (int64_t)t->valuedouble<=previous){out->daily_count=0;return;}
+        const cJSON *sr=sunrises?cJSON_GetArrayItem(sunrises,i):NULL, *ss=sunsets?cJSON_GetArrayItem(sunsets,i):NULL, *uv=uvs?cJSON_GetArrayItem(uvs,i):NULL;
+        if(!number_in(t,(double)now-86400,(double)now+8*86400) || t->valuedouble!=(double)(int64_t)t->valuedouble || (int64_t)t->valuedouble<=previous){out->daily_count=0;return;}
         previous=(int64_t)t->valuedouble;
         if(!number_in(h,-100,70) || !number_in(l,-100,70) || l->valuedouble>h->valuedouble || !valid_code(c))continue;
+        if(sun_unix && ((previous+out->region_utc_offset)/86400)==today &&
+           number_in(sr,(double)now-2*86400,(double)now+2*86400) &&
+           number_in(ss,(double)now-2*86400,(double)now+2*86400) &&
+           ss->valuedouble>sr->valuedouble){
+            out->sunrise=(int64_t)sr->valuedouble;
+            out->sunset=(int64_t)ss->valuedouble;
+        }
         out->days[out->daily_count++]=(buddy_weather_day_t){.timestamp=previous,.high_c=h->valuedouble,.low_c=l->valuedouble,.code=c->valueint,
-            .precipitation_probability=probability_unit&&number_in(p,0,100)?(float)p->valuedouble:NAN};
+            .precipitation_probability=probability_unit&&number_in(p,0,100)?(float)p->valuedouble:NAN,
+            .uv_max=number_in(uv,0,20)?(float)uv->valuedouble:NAN};
     }
 }
 
@@ -147,7 +166,11 @@ bool buddy_weather_parse(const char *json, size_t size, time_t now,
             .feels_like_c = optional_reading(current,units,"apparent_temperature","\xc2\xb0" "C",-120,90),
             .humidity_percent = optional_reading(current,units,"relative_humidity_2m","%",0,100),
             .wind_kmh = optional_reading(current,units,"wind_speed_10m","km/h",0,500),
+            .wind_dir_deg = optional_reading(current,units,"wind_direction_10m","\xc2\xb0",0,360),
             .precipitation_mm = optional_reading(current,units,"precipitation","mm",0,1000),
+            .pressure_hpa = optional_reading(current,units,"surface_pressure","hPa",700,1200),
+            .uv_index = optional_number(current,"uv_index",0,20),
+            .visibility_m = optional_reading(current,units,"visibility","m",0,200000),
             .code = code->valueint,
             .is_day = day->valueint == 1,
             .age_s = stamp->valuedouble < (double)now ?

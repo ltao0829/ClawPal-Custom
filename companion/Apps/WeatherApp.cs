@@ -16,5 +16,12 @@ internal sealed class WeatherApp : DisplayApp
         float x = r.X, y = r.Y, w = r.Width, h = r.Height;
         g.DrawEllipse(pen, x + w * .14f, y + h * .08f, w * .38f, h * .38f); g.DrawArc(pen, x + w * .18f, y + h * .4f, w * .32f, h * .34f, 90, 180); g.DrawArc(pen, x + w * .35f, y + h * .3f, w * .4f, h * .4f, 180, 180); g.DrawArc(pen, x + w * .64f, y + h * .47f, w * .25f, h * .27f, 270, 180); g.DrawLine(pen, x + w * .34f, y + h * .74f, x + w * .77f, y + h * .74f);
     }
-    internal override void Options(AppOptions o) => o.PageButton(L.Text("clock_weather_settings"), SettingsForm.SettingsPage.Clock, 260);
+    internal override void Options(AppOptions o)
+    {
+        var s = o.Config.DisplaySettings;
+        string city = string.IsNullOrWhiteSpace(o.Config.City) ? (s?.City ?? "") : o.Config.City;
+        string unit = s?.WeatherFahrenheit == true ? "°F" : "°C";
+        if (!string.IsNullOrWhiteSpace(city)) o.Add(AppOptions.Note($"{city} · {unit}"), 8);
+        o.PageButton(L.Text("clock_weather_settings"), SettingsForm.SettingsPage.Clock, 260);
+    }
 }

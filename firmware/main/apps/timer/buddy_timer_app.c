@@ -558,7 +558,7 @@ static buddy_mascot_state_t mascot(void)
     if (tm.celebrating && lv_tick_elaps(tm.celebration_tick) < 2400)
         return BUDDY_MASCOT_HAPPY;
     if (tm.pomo_mode && tm.running && tm.pomo_phase != BUDDY_POMO_FOCUS)
-        return BUDDY_MASCOT_SLEEPING;
+        return BUDDY_MASCOT_COFFEE;
     if (tm.pomo_mode && tm.running)
         return BUDDY_MASCOT_WORKING;
     return tm.running ? BUDDY_MASCOT_TYPING : BUDDY_MASCOT_IDLE;

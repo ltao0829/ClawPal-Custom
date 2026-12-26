@@ -25,16 +25,7 @@ public sealed class StandbyPhotos
 
     public StandbyPhoto? Current { get { lock (gate) return current; } }
 
-    public void Next()
-    {
-        lock (gate)
-        {
-            if (files.Length == 0) return;
-            index = (index + 1) % files.Length;
-            lastSwitchAt = DateTimeOffset.MinValue;
-        }
-        Refresh(forceAdvance: false);
-    }
+    public void Next() => Refresh(forceAdvance: true);
 
     public StandbyPhoto? Refresh(bool forceAdvance = false)
     {

@@ -15,7 +15,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "assets" / "mascot"
 DEST = ROOT / "firmware" / "main" / "assets"
-STATES = ("happy", "idle", "thinking", "working", "sleeping", "carrying", "typing", "music", "error", "sunny", "cloudy", "rainy", "night")
+STATES = ("happy", "idle", "thinking", "working", "sleeping", "carrying", "typing", "music", "error", "sunny", "cloudy", "rainy", "night", "coffee", "gaming", "hot", "snowy", "storm")
 SIZE, COLUMNS, ROWS = 48, 8, 6
 
 

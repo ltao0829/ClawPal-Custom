@@ -14,6 +14,7 @@ static const char text_0_1f_mb_s[] = "%.1f MB/s";
 static const char text_0_1f_mm[] = "%.1f mm";
 static const char text_0_24_hours[] = "24 hours";
 static const char text_0_5_days[] = "5 days";
+static const char text_0_7_days[] = "7 days";
 static const char text_0_a_countdown_for_anything[] = "A countdown for anything";
 static const char text_0_a_little_crab_hello[] = "A little crab hello!";
 static const char text_0_a_quieter_view_of_the_time[] = "A quieter view of the time";
@@ -104,6 +105,14 @@ static const char text_0_cpu[] = "CPU";
 static const char text_0_cpu_0f_gpu_0f[] = "CPU %.0f%% / GPU %.0f%%";
 static const char text_0_cpu_0f_gpu_0f_lines[] = "CPU %.0f%%\nGPU %.0f%%";
 static const char text_0_cpu_load_60_seconds[] = "CPU load  /  60 seconds";
+static const char text_0_crab_coffee_1[] = "Sipping coffee, recharging claws";
+static const char text_0_crab_coffee_2[] = "Take a breather & sip something warm";
+static const char text_0_crab_gaming_1[] = "Game on! Claws locked in";
+static const char text_0_crab_gaming_2[] = "High score energy detected";
+static const char text_0_crab_hot_1[] = "Phew, running warm over here!";
+static const char text_0_crab_hot_2[] = "Full throttle — fan mode on";
+static const char text_0_crab_night_1[] = "Quiet hours under the stars";
+static const char text_0_crab_night_2[] = "Cozy night watch in progress";
 static const char text_0_crabby_business[] = "Crabby business";
 static const char text_0_created_by_minimalpulse[] = "Created by MinimalPulse";
 static const char text_0_current[] = "Current";
@@ -113,6 +122,14 @@ static const char text_0_date_format[] = "%s, %02d %s";
 static const char text_0_day[] = "Day";
 static const char text_0_day_month[] = "%d %s";
 static const char text_0_details[] = "Details";
+static const char text_0_dir_e[] = "E";
+static const char text_0_dir_n[] = "N";
+static const char text_0_dir_ne[] = "NE";
+static const char text_0_dir_nw[] = "NW";
+static const char text_0_dir_s[] = "S";
+static const char text_0_dir_se[] = "SE";
+static const char text_0_dir_sw[] = "SW";
+static const char text_0_dir_w[] = "W";
 static const char text_0_display_busy[] = "Display busy";
 static const char text_0_do_not_disturb_the_groove[] = "do not disturb the groove";
 static const char text_0_doing_tiny_crab_things[] = "doing tiny crab things";
@@ -211,8 +228,10 @@ static const char text_0_lu_working_lu_total[] = "%lu working / %lu total";
 static const char text_0_lyrics[] = "Lyrics";
 static const char text_0_lyrics_bilingual_btn[] = "Biling";
 static const char text_0_lyrics_credit[] = "Lyrics: LRCLIB";
+static const char text_0_lyrics_expand[] = "Expand";
 static const char text_0_lyrics_instrumental[] = "Instrumental, no lyrics";
 static const char text_0_lyrics_not_synced[] = "Not timed to the music";
+static const char text_0_lyrics_split[] = "Split";
 static const char text_0_lyrics_unavailable[] = "Lyrics are unavailable right now";
 static const char text_0_lyrics_unsupported[] = "This song's lyrics use letters the display can't show yet";
 static const char text_0_making_the_pixels_behave[] = "making the pixels behave";
@@ -252,6 +271,7 @@ static const char text_0_music_short[] = "Media";
 static const char text_0_mute_mic[] = "Mute mic";
 static const char text_0_mute_sound[] = "Mute sound";
 static const char text_0_muted[] = "Muted";
+static const char text_0_netease_music[] = "NetEase Music";
 static const char text_0_network[] = "Network";
 static const char text_0_network_label[] = "Network";
 static const char text_0_network_name[] = "Network name";
@@ -372,6 +392,7 @@ static const char text_0_pomo_skip[] = "Skip";
 static const char text_0_pomo_today_stats[] = "Today: %u focus · %lu min";
 static const char text_0_precip[] = "Precip. %";
 static const char text_0_precipitation[] = "Precipitation";
+static const char text_0_pressure[] = "Pressure";
 static const char text_0_pretending_this_is_a_music_video[] = "pretending this is a music video";
 static const char text_0_previous[] = "Previous";
 static const char text_0_print_bed[] = "Bed";
@@ -527,6 +548,13 @@ static const char text_0_usage_limit[] = "Usage limit";
 static const char text_0_use_a_1_32_byte_network_name_and_an[] = "Use a 1-32 byte network name and an 8-63 character password.";
 static const char text_0_use_the_setup_form[] = "Use the setup form";
 static const char text_0_use_this_device_s_setup_page[] = "Use this device's setup page";
+static const char text_0_uv_extreme[] = "Extreme";
+static const char text_0_uv_high[] = "High";
+static const char text_0_uv_index[] = "UV Index";
+static const char text_0_uv_low[] = "Low";
+static const char text_0_uv_mod[] = "Mod";
+static const char text_0_uv_very_high[] = "V.High";
+static const char text_0_visibility[] = "Visibility";
 static const char text_0_volume_down[] = "Volume down";
 static const char text_0_volume_u[] = "Volume %u%%";
 static const char text_0_volume_up[] = "Volume up";
@@ -591,6 +619,7 @@ static const char text_1_1f_mb_s[] = "%.1f MB/s";
 static const char text_1_1f_mm[] = "%.1f mm";
 static const char text_1_24_hours[] = "24 godz.";
 static const char text_1_5_days[] = "5 dni";
+static const char text_1_7_days[] = "7 dni";
 static const char text_1_a_countdown_for_anything[] = "Odliczanie do wszystkiego";
 static const char text_1_a_little_crab_hello[] = "Krabie cześć!";
 static const char text_1_a_quieter_view_of_the_time[] = "Spokojny widok czasu";
@@ -681,6 +710,14 @@ static const char text_1_cpu[] = "CPU";
 static const char text_1_cpu_0f_gpu_0f[] = "CPU %.0f%% / GPU %.0f%%";
 static const char text_1_cpu_0f_gpu_0f_lines[] = "CPU %.0f%%\nGPU %.0f%%";
 static const char text_1_cpu_load_60_seconds[] = "Obciążenie CPU  /  60 sekund";
+static const char text_1_crab_coffee_1[] = "Czas na kawę i chwilę przerwy";
+static const char text_1_crab_coffee_2[] = "Zwolnij na łyk czegoś ciepłego";
+static const char text_1_crab_gaming_1[] = "Gramy! Szczypce na padzie";
+static const char text_1_crab_gaming_2[] = "Tryb pełnego skupienia w grze";
+static const char text_1_crab_hot_1[] = "Uff, robi się tu gorąco!";
+static const char text_1_crab_hot_2[] = "Pełna moc — wentylatory pracują";
+static const char text_1_crab_night_1[] = "Spokojna noc pod gwiazdami";
+static const char text_1_crab_night_2[] = "Cicha warta nocna trwa";
 static const char text_1_crabby_business[] = "krabie interesy";
 static const char text_1_created_by_minimalpulse[] = "Stworzone przez MinimalPulse";
 static const char text_1_current[] = "Teraz";
@@ -690,6 +727,14 @@ static const char text_1_date_format[] = "%s, %02d %s";
 static const char text_1_day[] = "Dzień";
 static const char text_1_day_month[] = "%d %s";
 static const char text_1_details[] = "Szczegóły";
+static const char text_1_dir_e[] = "E";
+static const char text_1_dir_n[] = "N";
+static const char text_1_dir_ne[] = "NE";
+static const char text_1_dir_nw[] = "NW";
+static const char text_1_dir_s[] = "S";
+static const char text_1_dir_se[] = "SE";
+static const char text_1_dir_sw[] = "SW";
+static const char text_1_dir_w[] = "W";
 static const char text_1_display_busy[] = "Ekran zajęty";
 static const char text_1_do_not_disturb_the_groove[] = "nie przeszkadzać w bujaniu";
 static const char text_1_doing_tiny_crab_things[] = "robię małe krabie rzeczy";
@@ -788,8 +833,10 @@ static const char text_1_lu_working_lu_total[] = "%lu aktyw. / %lu łącznie";
 static const char text_1_lyrics[] = "Tekst";
 static const char text_1_lyrics_bilingual_btn[] = "Tłum";
 static const char text_1_lyrics_credit[] = "Tekst: LRCLIB";
+static const char text_1_lyrics_expand[] = "Pełny";
 static const char text_1_lyrics_instrumental[] = "Utwór instrumentalny, bez tekstu";
 static const char text_1_lyrics_not_synced[] = "Bez synchronizacji z muzyką";
+static const char text_1_lyrics_split[] = "Podział";
 static const char text_1_lyrics_unavailable[] = "Tekst jest teraz niedostępny";
 static const char text_1_lyrics_unsupported[] = "Tekst tej piosenki ma litery, których ekran jeszcze nie pokazuje";
 static const char text_1_making_the_pixels_behave[] = "uczę piksele porządku";
@@ -829,6 +876,7 @@ static const char text_1_music_short[] = "Media";
 static const char text_1_mute_mic[] = "Wycisz mikrofon";
 static const char text_1_mute_sound[] = "Wycisz dźwięk";
 static const char text_1_muted[] = "Wyciszone";
+static const char text_1_netease_music[] = "NetEase Music";
 static const char text_1_network[] = "Sieć";
 static const char text_1_network_label[] = "Sieć";
 static const char text_1_network_name[] = "Nazwa sieci";
@@ -949,6 +997,7 @@ static const char text_1_pomo_skip[] = "Pomiń";
 static const char text_1_pomo_today_stats[] = "Dziś: %u · %lu min";
 static const char text_1_precip[] = "Opady %";
 static const char text_1_precipitation[] = "Opady";
+static const char text_1_pressure[] = "Ciśnienie";
 static const char text_1_pretending_this_is_a_music_video[] = "udaję, że to teledysk";
 static const char text_1_previous[] = "Poprzedni";
 static const char text_1_print_bed[] = "Stół";
@@ -1104,6 +1153,13 @@ static const char text_1_usage_limit[] = "Limit użycia";
 static const char text_1_use_a_1_32_byte_network_name_and_an[] = "Nazwa sieci: 1-32 bajty. Hasło: 8-63 znaki.";
 static const char text_1_use_the_setup_form[] = "Użyj formularza konfiguracji";
 static const char text_1_use_this_device_s_setup_page[] = "Użyj strony konfiguracji urządzenia";
+static const char text_1_uv_extreme[] = "Ekstr.";
+static const char text_1_uv_high[] = "Wysoki";
+static const char text_1_uv_index[] = "Indeks UV";
+static const char text_1_uv_low[] = "Niski";
+static const char text_1_uv_mod[] = "Umiark.";
+static const char text_1_uv_very_high[] = "B.wysoki";
+static const char text_1_visibility[] = "Widoczność";
 static const char text_1_volume_down[] = "Ciszej";
 static const char text_1_volume_u[] = "Głośność %u%%";
 static const char text_1_volume_up[] = "Głośniej";
@@ -1168,6 +1224,7 @@ static const char text_2_1f_mb_s[] = "%.1f MB/s";
 static const char text_2_1f_mm[] = "%.1f mm";
 static const char text_2_24_hours[] = "24 小时";
 static const char text_2_5_days[] = "5 天";
+static const char text_2_7_days[] = "7 天";
 static const char text_2_a_countdown_for_anything[] = "随时倒计时";
 static const char text_2_a_little_crab_hello[] = "小螃蟹问好！";
 static const char text_2_a_quieter_view_of_the_time[] = "安静看时间";
@@ -1258,6 +1315,14 @@ static const char text_2_cpu[] = "CPU";
 static const char text_2_cpu_0f_gpu_0f[] = "CPU %.0f%% / GPU %.0f%%";
 static const char text_2_cpu_0f_gpu_0f_lines[] = "CPU %.0f%%\nGPU %.0f%%";
 static const char text_2_cpu_load_60_seconds[] = "CPU 负载 / 60 秒";
+static const char text_2_crab_coffee_1[] = "来杯热饮，歇歇小钳子";
+static const char text_2_crab_coffee_2[] = "慢下来喝口水，状态更好";
+static const char text_2_crab_gaming_1[] = "开黑中！钳子已锁定手柄";
+static const char text_2_crab_gaming_2[] = "这波操作稳如老蟹";
+static const char text_2_crab_hot_1[] = "呼…性能拉满有点烫爪";
+static const char text_2_crab_hot_2[] = "火力全开，风扇转起来啦";
+static const char text_2_crab_night_1[] = "星光守夜，早点休息哦";
+static const char text_2_crab_night_2[] = "夜深了，小蟹陪你安静值班";
 static const char text_2_crabby_business[] = "小螃蟹办公中";
 static const char text_2_created_by_minimalpulse[] = "由 MinimalPulse 创作";
 static const char text_2_current[] = "当前";
@@ -1267,6 +1332,14 @@ static const char text_2_date_format[] = "%s，%02d日 %s";
 static const char text_2_day[] = "日期";
 static const char text_2_day_month[] = "%d日 %s";
 static const char text_2_details[] = "详情";
+static const char text_2_dir_e[] = "东风";
+static const char text_2_dir_n[] = "北风";
+static const char text_2_dir_ne[] = "东北";
+static const char text_2_dir_nw[] = "西北";
+static const char text_2_dir_s[] = "南风";
+static const char text_2_dir_se[] = "东南";
+static const char text_2_dir_sw[] = "西南";
+static const char text_2_dir_w[] = "西风";
 static const char text_2_display_busy[] = "屏幕忙";
 static const char text_2_do_not_disturb_the_groove[] = "沉浸旋律中";
 static const char text_2_doing_tiny_crab_things[] = "正在忙活小事";
@@ -1365,8 +1438,10 @@ static const char text_2_lu_working_lu_total[] = "%lu 进行中 / 共 %lu 条";
 static const char text_2_lyrics[] = "歌词";
 static const char text_2_lyrics_bilingual_btn[] = "译";
 static const char text_2_lyrics_credit[] = "歌词：LRCLIB";
+static const char text_2_lyrics_expand[] = "全屏歌词";
 static const char text_2_lyrics_instrumental[] = "纯音乐，无歌词";
 static const char text_2_lyrics_not_synced[] = "非同步歌词";
+static const char text_2_lyrics_split[] = "封面分屏";
 static const char text_2_lyrics_unavailable[] = "暂时无法获取歌词";
 static const char text_2_lyrics_unsupported[] = "这首歌的歌词包含暂不支持的字符";
 static const char text_2_making_the_pixels_behave[] = "正在整理像素";
@@ -1406,6 +1481,7 @@ static const char text_2_music_short[] = "媒体";
 static const char text_2_mute_mic[] = "静音麦克风";
 static const char text_2_mute_sound[] = "静音声音";
 static const char text_2_muted[] = "已静音";
+static const char text_2_netease_music[] = "网易云音乐";
 static const char text_2_network[] = "网络";
 static const char text_2_network_label[] = "新网络";
 static const char text_2_network_name[] = "网络名称";
@@ -1526,6 +1602,7 @@ static const char text_2_pomo_skip[] = "跳过";
 static const char text_2_pomo_today_stats[] = "今日 %u 番茄 · %lu 分钟";
 static const char text_2_precip[] = "降水 %";
 static const char text_2_precipitation[] = "降水";
+static const char text_2_pressure[] = "气压";
 static const char text_2_pretending_this_is_a_music_video[] = "假装在拍 MV";
 static const char text_2_previous[] = "上一项";
 static const char text_2_print_bed[] = "热床";
@@ -1681,6 +1758,13 @@ static const char text_2_usage_limit[] = "用量额度";
 static const char text_2_use_a_1_32_byte_network_name_and_an[] = "请使用 1-32 字节网络名和 8-63 位密码。";
 static const char text_2_use_the_setup_form[] = "请使用配置表单";
 static const char text_2_use_this_device_s_setup_page[] = "请使用此设备的配置页面";
+static const char text_2_uv_extreme[] = "极强";
+static const char text_2_uv_high[] = "高";
+static const char text_2_uv_index[] = "紫外线";
+static const char text_2_uv_low[] = "低";
+static const char text_2_uv_mod[] = "中";
+static const char text_2_uv_very_high[] = "很强";
+static const char text_2_visibility[] = "能见度";
 static const char text_2_volume_down[] = "音量减";
 static const char text_2_volume_u[] = "音量 %u%%";
 static const char text_2_volume_up[] = "音量加";
@@ -1747,6 +1831,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_1f_mm,
         text_0_24_hours,
         text_0_5_days,
+        text_0_7_days,
         text_0_a_countdown_for_anything,
         text_0_a_little_crab_hello,
         text_0_a_quieter_view_of_the_time,
@@ -1837,6 +1922,14 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_cpu_0f_gpu_0f,
         text_0_cpu_0f_gpu_0f_lines,
         text_0_cpu_load_60_seconds,
+        text_0_crab_coffee_1,
+        text_0_crab_coffee_2,
+        text_0_crab_gaming_1,
+        text_0_crab_gaming_2,
+        text_0_crab_hot_1,
+        text_0_crab_hot_2,
+        text_0_crab_night_1,
+        text_0_crab_night_2,
         text_0_crabby_business,
         text_0_created_by_minimalpulse,
         text_0_current,
@@ -1846,6 +1939,14 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_day,
         text_0_day_month,
         text_0_details,
+        text_0_dir_e,
+        text_0_dir_n,
+        text_0_dir_ne,
+        text_0_dir_nw,
+        text_0_dir_s,
+        text_0_dir_se,
+        text_0_dir_sw,
+        text_0_dir_w,
         text_0_display_busy,
         text_0_do_not_disturb_the_groove,
         text_0_doing_tiny_crab_things,
@@ -1944,8 +2045,10 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_lyrics,
         text_0_lyrics_bilingual_btn,
         text_0_lyrics_credit,
+        text_0_lyrics_expand,
         text_0_lyrics_instrumental,
         text_0_lyrics_not_synced,
+        text_0_lyrics_split,
         text_0_lyrics_unavailable,
         text_0_lyrics_unsupported,
         text_0_making_the_pixels_behave,
@@ -1985,6 +2088,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_mute_mic,
         text_0_mute_sound,
         text_0_muted,
+        text_0_netease_music,
         text_0_network,
         text_0_network_label,
         text_0_network_name,
@@ -2105,6 +2209,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_pomo_today_stats,
         text_0_precip,
         text_0_precipitation,
+        text_0_pressure,
         text_0_pretending_this_is_a_music_video,
         text_0_previous,
         text_0_print_bed,
@@ -2260,6 +2365,13 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_use_a_1_32_byte_network_name_and_an,
         text_0_use_the_setup_form,
         text_0_use_this_device_s_setup_page,
+        text_0_uv_extreme,
+        text_0_uv_high,
+        text_0_uv_index,
+        text_0_uv_low,
+        text_0_uv_mod,
+        text_0_uv_very_high,
+        text_0_visibility,
         text_0_volume_down,
         text_0_volume_u,
         text_0_volume_up,
@@ -2326,6 +2438,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_1f_mm,
         text_1_24_hours,
         text_1_5_days,
+        text_1_7_days,
         text_1_a_countdown_for_anything,
         text_1_a_little_crab_hello,
         text_1_a_quieter_view_of_the_time,
@@ -2416,6 +2529,14 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_cpu_0f_gpu_0f,
         text_1_cpu_0f_gpu_0f_lines,
         text_1_cpu_load_60_seconds,
+        text_1_crab_coffee_1,
+        text_1_crab_coffee_2,
+        text_1_crab_gaming_1,
+        text_1_crab_gaming_2,
+        text_1_crab_hot_1,
+        text_1_crab_hot_2,
+        text_1_crab_night_1,
+        text_1_crab_night_2,
         text_1_crabby_business,
         text_1_created_by_minimalpulse,
         text_1_current,
@@ -2425,6 +2546,14 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_day,
         text_1_day_month,
         text_1_details,
+        text_1_dir_e,
+        text_1_dir_n,
+        text_1_dir_ne,
+        text_1_dir_nw,
+        text_1_dir_s,
+        text_1_dir_se,
+        text_1_dir_sw,
+        text_1_dir_w,
         text_1_display_busy,
         text_1_do_not_disturb_the_groove,
         text_1_doing_tiny_crab_things,
@@ -2523,8 +2652,10 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_lyrics,
         text_1_lyrics_bilingual_btn,
         text_1_lyrics_credit,
+        text_1_lyrics_expand,
         text_1_lyrics_instrumental,
         text_1_lyrics_not_synced,
+        text_1_lyrics_split,
         text_1_lyrics_unavailable,
         text_1_lyrics_unsupported,
         text_1_making_the_pixels_behave,
@@ -2564,6 +2695,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_mute_mic,
         text_1_mute_sound,
         text_1_muted,
+        text_1_netease_music,
         text_1_network,
         text_1_network_label,
         text_1_network_name,
@@ -2684,6 +2816,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_pomo_today_stats,
         text_1_precip,
         text_1_precipitation,
+        text_1_pressure,
         text_1_pretending_this_is_a_music_video,
         text_1_previous,
         text_1_print_bed,
@@ -2839,6 +2972,13 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_use_a_1_32_byte_network_name_and_an,
         text_1_use_the_setup_form,
         text_1_use_this_device_s_setup_page,
+        text_1_uv_extreme,
+        text_1_uv_high,
+        text_1_uv_index,
+        text_1_uv_low,
+        text_1_uv_mod,
+        text_1_uv_very_high,
+        text_1_visibility,
         text_1_volume_down,
         text_1_volume_u,
         text_1_volume_up,
@@ -2905,6 +3045,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_2_1f_mm,
         text_2_24_hours,
         text_2_5_days,
+        text_2_7_days,
         text_2_a_countdown_for_anything,
         text_2_a_little_crab_hello,
         text_2_a_quieter_view_of_the_time,
@@ -2995,6 +3136,14 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_2_cpu_0f_gpu_0f,
         text_2_cpu_0f_gpu_0f_lines,
         text_2_cpu_load_60_seconds,
+        text_2_crab_coffee_1,
+        text_2_crab_coffee_2,
+        text_2_crab_gaming_1,
+        text_2_crab_gaming_2,
+        text_2_crab_hot_1,
+        text_2_crab_hot_2,
+        text_2_crab_night_1,
+        text_2_crab_night_2,
         text_2_crabby_business,
         text_2_created_by_minimalpulse,
         text_2_current,
@@ -3004,6 +3153,14 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_2_day,
         text_2_day_month,
         text_2_details,
+        text_2_dir_e,
+        text_2_dir_n,
+        text_2_dir_ne,
+        text_2_dir_nw,
+        text_2_dir_s,
+        text_2_dir_se,
+        text_2_dir_sw,
+        text_2_dir_w,
         text_2_display_busy,
         text_2_do_not_disturb_the_groove,
         text_2_doing_tiny_crab_things,
@@ -3102,8 +3259,10 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_2_lyrics,
         text_2_lyrics_bilingual_btn,
         text_2_lyrics_credit,
+        text_2_lyrics_expand,
         text_2_lyrics_instrumental,
         text_2_lyrics_not_synced,
+        text_2_lyrics_split,
         text_2_lyrics_unavailable,
         text_2_lyrics_unsupported,
         text_2_making_the_pixels_behave,
@@ -3143,6 +3302,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_2_mute_mic,
         text_2_mute_sound,
         text_2_muted,
+        text_2_netease_music,
         text_2_network,
         text_2_network_label,
         text_2_network_name,
@@ -3263,6 +3423,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_2_pomo_today_stats,
         text_2_precip,
         text_2_precipitation,
+        text_2_pressure,
         text_2_pretending_this_is_a_music_video,
         text_2_previous,
         text_2_print_bed,
@@ -3418,6 +3579,13 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_2_use_a_1_32_byte_network_name_and_an,
         text_2_use_the_setup_form,
         text_2_use_this_device_s_setup_page,
+        text_2_uv_extreme,
+        text_2_uv_high,
+        text_2_uv_index,
+        text_2_uv_low,
+        text_2_uv_mod,
+        text_2_uv_very_high,
+        text_2_visibility,
         text_2_volume_down,
         text_2_volume_u,
         text_2_volume_up,

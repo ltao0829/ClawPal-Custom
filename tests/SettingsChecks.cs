@@ -216,9 +216,9 @@ internal static class SettingsChecks
                 Descendants(screen).OfType<ClawButton>().Single(b=>b.Text=="Screen").PerformClick();Application.DoEvents();
                 var fields=Descendants(screen).OfType<ChoiceBox>().ToArray();Check(fields.Length==1,"Screen uses a list only for choosing the offline app");
                 var brightness=Descendants(screen).OfType<ClawSlider>().Single();
-                var times=Descendants(screen).OfType<ClawTimeInput>().ToArray();Check(times.Length==3,"Delay and night hours are editable numeric time controls");
+                var times=Descendants(screen).OfType<ClawTimeInput>().ToArray();Check(times.Length==4,"Delay, night hours and auto-return-home delay are editable numeric time controls");
                 Descendants(screen).OfType<ClawButton>().Single(b=>b.Text=="Never").PerformClick();Application.DoEvents();
-                Check(!times.Single(f=>f.Format==ClawNumberFormat.Duration).Enabled&&!brightness.Enabled,"never-dim mode disables only dimming controls");
+                Check(!times.First(f=>f.Format==ClawNumberFormat.Duration).Enabled&&!brightness.Enabled,"never-dim mode disables only dimming controls");
                 Descendants(screen).OfType<ClawButton>().Single(b=>b.Text=="Whenever idle").PerformClick();
                 Check(brightness.Enabled,"always-idle mode restores the brightness slider");
                 var night=Descendants(screen).OfType<ClawSwitch>().Single(f=>f.Text.Contains("night hours"));night.Checked=false;

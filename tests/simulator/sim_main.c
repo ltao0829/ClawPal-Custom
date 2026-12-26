@@ -24,6 +24,10 @@
 #include "buddy_shortcut_data.h"
 #include "buddy_pins_page.h"
 #include "buddy_pin_jpeg.h"
+#include "buddy_profiles.h"
+#include "buddy_network.h"
+#include "buddy_pair.h"
+#include "buddy_srun_portal.h"
 #define BUDDY_LANGUAGE_LVGL
 #include "buddy_language.h"
 #include "sim_scene.h"
@@ -37,6 +41,33 @@ uint32_t esp_random(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
 static const esp_app_desc_t app_desc = { .version = "0.9.0" };
 const esp_app_desc_t *esp_app_get_description(void) { return &app_desc; }
 esp_err_t board_set_backlight(bool enabled) { (void)enabled; return ESP_OK; }
+
+/* Stubs for Hosts & Wi-Fi manager page (buddy_hosts_app.c). */
+void buddy_profiles_get(buddy_profiles_t *out) { if (out) { memset(out, 0, sizeof(*out)); out->active_wifi = -1; out->active_host = -1; } }
+int buddy_profiles_wifi_count(const buddy_profiles_t *p) { (void)p; return 0; }
+int buddy_profiles_host_count(const buddy_profiles_t *p) { (void)p; return 0; }
+bool buddy_network_switch_wifi(int slot) { (void)slot; return false; }
+bool buddy_network_delete_wifi(int slot) { (void)slot; return false; }
+bool buddy_network_switch_host(int slot) { (void)slot; return false; }
+bool buddy_network_delete_host(int slot) { (void)slot; return false; }
+bool buddy_network_open_setup_ap(char out_ssid[33], char out_pass[65]) { if (out_ssid) out_ssid[0] = 0; if (out_pass) out_pass[0] = 0; return false; }
+void buddy_network_close_setup_ap(void) {}
+bool buddy_network_setup_ap_info(bool *active, char out_ssid[33], char out_pass[65]) { if (active) *active = false; if (out_ssid) out_ssid[0] = 0; if (out_pass) out_pass[0] = 0; return false; }
+bool buddy_network_setup_ap_state(bool *active, bool *starting, char out_ssid[33], char out_pass[65], char out_err[48]) {
+    if (active) *active = false; if (starting) *starting = false;
+    if (out_ssid) out_ssid[0] = 0; if (out_pass) out_pass[0] = 0; if (out_err) out_err[0] = 0;
+    return false;
+}
+uint8_t buddy_network_last_disconnect_reason(void) { return 0; }
+uint8_t buddy_network_ap_clients(void) { return 0; }
+void buddy_network_trigger_portal(void) {}
+bool buddy_pair_start(char out_pin[7]) { if (out_pin) strcpy(out_pin, "000000"); return false; }
+void buddy_pair_cancel(void) {}
+bool buddy_pair_is_active(void) { return false; }
+void buddy_pair_status(bool *active, char pin_out[7], uint32_t *remaining_s, uint8_t *attempts_left) {
+    if (active) *active = false; if (pin_out) pin_out[0] = 0; if (remaining_s) *remaining_s = 0; if (attempts_left) *attempts_left = 3;
+}
+void buddy_srun_portal_status(buddy_portal_status_t *out) { if (out) memset(out, 0, sizeof(*out)); }
 
 static buddy_settings_t settings;
 buddy_settings_t buddy_settings_get(void) { return settings; }
@@ -853,7 +884,8 @@ static bool shows_line(const char *text){return find_prefix(lv_scr_act(),text)!=
 /* The lit line: the reel shows the lines around it too, dimmed. */
 static bool sings(const char *text){
     lv_obj_t *label=find_prefix(lv_scr_act(),text);
-    return label&&lv_obj_get_style_text_color(label,LV_PART_MAIN).full==lv_color_hex(BUDDY_COLOR_TEXT).full&&
+    uint32_t expected=(W>=800)?0xFFFFFF:0xF5F7FA;
+    return label&&lv_obj_get_style_text_color(label,LV_PART_MAIN).full==lv_color_hex(expected).full&&
         lv_obj_get_style_text_opa(label,LV_PART_MAIN)==LV_OPA_COVER;
 }
 /* `clawpal_sim <dir> <theme> - lyrics`: the Media app's Lyrics view, on its own so the main run's frames keep their timing. */
@@ -862,14 +894,20 @@ static int lyrics_scenes(void){
     static const char *const words[]={"Headlights on the harbour road","The radio hums a golden glow","",
         "We chase the last light down the coast, past every lamp along the sea wall","Till the evening lets us go",NULL,"Golden hour, drive me home"};
     if(!buddy_ui_select_app(BUDDY_APP_MUSIC))return 70;live(1400);
-    // Offered while the PC has lyrics on: the button appears, nothing else moves until it is tapped.
+    // Wide screens enter split cover+lyrics directly with Expand/Split button and no footer credit;
+    // compact screens keep the Lyrics button and footer credit.
     lyrics_at(BUDDY_LYRICS_LOADING,0,0,true);stats.music.lyrics.anchor=0;send_stats();live(400);
-    if(!shows_line(BT(BT_LYRICS)))return 71;save_frame("lyrics-offered");
-    tap_label(BT(BT_LYRICS));if(!shows_line(BT(BT_LOOKING_FOR_LYRICS)))return 72;
-    // The credit sits in the footer; smaller screens keep only the transport beside the lines.
-    if(!shows_line(BT(BT_LYRICS_CREDIT)))return 86;
-    if(W<800&&visible_slider(0))return 87;
-    if(W>=800&&!visible_slider(0))return 88;
+    if(W>=800){
+        if(!shows_line(BT(BT_LYRICS_EXPAND)))return 71;save_frame("lyrics-offered");
+        if(!shows_line(BT(BT_LOOKING_FOR_LYRICS)))return 72;
+        if(!visible_slider(0))return 88;
+    }else{
+        if(!shows_line(BT(BT_LYRICS)))return 71;save_frame("lyrics-offered");
+        tap_label(BT(BT_LYRICS));if(!shows_line(BT(BT_LOOKING_FOR_LYRICS)))return 72;
+        // The credit sits in the footer; smaller screens keep only the transport beside the lines.
+        if(!shows_line(BT(BT_LYRICS_CREDIT)))return 86;
+        if(visible_slider(0))return 87;
+    }
     save_frame("lyrics-loading");
     // Synced: the display counts on from the reference point by itself; each line lights 150 ms early.
     buddy_ui_set_lyrics(sim_lyrics(501,true,times,words,7));
@@ -892,7 +930,7 @@ static int lyrics_scenes(void){
         "Every mile a little slower","Every song a little louder","","Golden hour, golden hour","Drive me home before it's over",
         "","Harbour lights are coming on","Hold the note until it's gone"};
     buddy_ui_set_lyrics(sim_lyrics(502,false,NULL,verses,11));lyrics_at(BUDDY_LYRICS_PLAIN,502,40000,true);live(400);
-    if(H>=400&&!shows_line(BT(BT_LYRICS_NOT_SYNCED)))return 79;save_frame("lyrics-plain");
+    if(W<800&&H>=400&&!shows_line(BT(BT_LYRICS_NOT_SYNCED)))return 79;save_frame("lyrics-plain");
     // A swipe on the lyrics scrolls them; at their end it carries on into the page on small screens.
     {lv_obj_t *first=find_prefix(lv_scr_act(),verses[0]);
      if(!first){fprintf(stderr,"Plain lyrics are not shown\n");return 84;}
@@ -903,8 +941,22 @@ static int lyrics_scenes(void){
      if(lv_obj_get_scroll_y(panel)<=0)return 85;save_frame("lyrics-plain-scrolled");}
     lyrics_at(BUDDY_LYRICS_NONE,0,0,true);live(300);if(!shows_line(BT(BT_NO_LYRICS_FOUND)))return 80;save_frame("lyrics-none");
     lyrics_at(BUDDY_LYRICS_UNSUPPORTED,0,0,true);live(300);if(!shows_line(BT(BT_LYRICS_UNSUPPORTED)))return 81;save_frame("lyrics-unsupported");
-    // Closing brings the cover back; switching lyrics off takes the button away too.
+    // Wide screens toggle between split and immersive full-width lyrics; compact screens close back to cover.
+    buddy_ui_set_lyrics(sim_lyrics(501,true,times,words,7));
     lyrics_at(BUDDY_LYRICS_SYNCED,501,17000,true);live(300);
+    if(W>=800){
+        tap_label(BT(BT_LYRICS_EXPAND));live(400);
+        if(!shows_line(BT(BT_LYRICS_SPLIT))||!sings(words[1]))return 82;
+        save_frame("lyrics-expanded");
+        tap_label(BT(BT_LYRICS_SPLIT));live(300);
+        if(!shows_line(BT(BT_LYRICS_EXPAND))||!visible_slider(0))return 89;
+        save_frame("lyrics-closed");
+        lyric_auto=false;
+        memset(&stats.music.lyrics,0,sizeof(stats.music.lyrics));send_stats();live(400);
+        if(shows_line(BT(BT_LYRICS_EXPAND))||shows_line(BT(BT_LYRICS_SPLIT)))return 83;
+        save_frame("lyrics-off");
+        return 0;
+    }
     lv_obj_t *button=find_label(lv_scr_act(),BT(BT_LYRICS));if(button)lv_obj_scroll_to_view_recursive(button,LV_ANIM_OFF);
     tap_label(BT(BT_LYRICS));if(shows_line(words[1])||shows_line(BT(BT_LYRICS_CREDIT)))return 82;
     if(!visible_slider(0))return 89;save_frame("lyrics-closed");
@@ -979,11 +1031,13 @@ int main(int argc,char **argv){
     tap_overlay_label(BT(BT_SHOW_ON_PC));if(strcmp(music_last_action,"focus")||music_last_value!=BUDDY_APP_CLAUDE||buddy_ui_get_state().needs_you)return 41;
     music_reply();live(1000);if(buddy_ui_get_state().needs_you)return 42;
     starter_deck(7,8);send_stats();
-    const char *names[]={"monitor","clock","music","timer","codex","home","weather","claude","shortcuts","audio","printer","pins"};
+    const char *names[]={"monitor","clock","music","timer","codex","home","weather","claude","shortcuts","audio","printer","pins","antigravity","gemini","hosts"};
     _Static_assert(sizeof(names)/sizeof(names[0])==BUDDY_APP_COUNT,"a frame name for every app");
     for(int app=0;app<BUDDY_APP_COUNT;++app){
         // The Printer app has its own run (argument "printer"), so these frames stay comparable with older builds.
         if(app==BUDDY_APP_PRINTER||app==BUDDY_APP_PINS)continue;
+        // Hosts & Wi-Fi manager is wide-screen (800x480) only.
+        if(app==BUDDY_APP_HOSTS&&W<800)continue;
         if(!buddy_ui_select_app((buddy_app_t)app))return 3;live(1400);if(buddy_ui_get_state().active_app!=(unsigned)app)return 4;
         save_frame(names[app]);
         if(W<800){for(int i=0;i<4;++i)scroll_page();char name[60];snprintf(name,sizeof(name),"%s-scrolled",names[app]);save_frame(name);}
@@ -1018,7 +1072,7 @@ int main(int argc,char **argv){
         }
         if(app==BUDDY_APP_WEATHER){
             // Forecast tabs page with arrows; every size reaches all three views.
-            const char *views[]={BT(BT_24_HOURS),BT(BT_5_DAYS),BT(BT_NOW)},*frames[]={"weather-hours","weather-days",NULL};
+            const char *views[]={BT(BT_24_HOURS),BT(BT_7_DAYS),BT(BT_NOW)},*frames[]={"weather-hours","weather-days",NULL};
             for(int v=0;v<3;++v){lv_obj_t *tab=find_label(lv_scr_act(),views[v]);if(!tab)return 35;lv_obj_scroll_to_view_recursive(tab,LV_ANIM_OFF);live(100);
                 tap_label(views[v]);live(300);if(frames[v])save_frame(frames[v]);
                 if(v==0){lv_obj_t *next=find_label(lv_scr_act(),LV_SYMBOL_RIGHT);if(!next)return 36;lv_obj_scroll_to_view_recursive(next,LV_ANIM_OFF);live(100);

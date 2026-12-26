@@ -342,60 +342,69 @@ static bool append_json_escaped(char *out, size_t cap, size_t *pos, const char *
     return true;
 }
 
+typedef struct {
+    char hmd5[33];
+    char pwd_param[40];
+    char info_json[320];
+    uint8_t enc[384];
+    char b64[520];
+    char info_param[532];
+    char chkstr[1024];
+    char chksum[41];
+    char u_enc[160];
+    char p_enc[80];
+    char i_enc[900];
+} srun_login_scratch_t;
+
 bool srun_build_login_query(const char *username, const char *password, const char *ip,
                             const char *acid, const char *challenge,
                             char *out_query, size_t out_cap)
 {
     if (!username || !password || !ip || !acid || !challenge || !out_query) return false;
+    srun_login_scratch_t *sc = calloc(1, sizeof(*sc));
+    if (!sc) return false;
 
-    char hmd5[33];
-    srun_hmac_md5_hex(challenge, password, hmd5);
-
-    char pwd_param[40];
-    snprintf(pwd_param, sizeof(pwd_param), "{MD5}%s", hmd5);
+    bool ok = false;
+    srun_hmac_md5_hex(challenge, password, sc->hmd5);
+    snprintf(sc->pwd_param, sizeof(sc->pwd_param), "{MD5}%s", sc->hmd5);
 
     /* Compact JSON without spaces matching JS JSON.stringify(). */
-    char info_json[320];
     size_t j = 0;
-    int n = snprintf(info_json, sizeof(info_json), "{\"username\":\"");
-    if (n <= 0) return false;
+    int n = snprintf(sc->info_json, sizeof(sc->info_json), "{\"username\":\"");
+    if (n <= 0) goto cleanup;
     j = (size_t)n;
-    if (!append_json_escaped(info_json, sizeof(info_json), &j, username)) return false;
-    n = snprintf(info_json + j, sizeof(info_json) - j, "\",\"password\":\"");
-    if (n <= 0 || j + (size_t)n >= sizeof(info_json)) return false;
+    if (!append_json_escaped(sc->info_json, sizeof(sc->info_json), &j, username)) goto cleanup;
+    n = snprintf(sc->info_json + j, sizeof(sc->info_json) - j, "\",\"password\":\"");
+    if (n <= 0 || j + (size_t)n >= sizeof(sc->info_json)) goto cleanup;
     j += (size_t)n;
-    if (!append_json_escaped(info_json, sizeof(info_json), &j, password)) return false;
-    n = snprintf(info_json + j, sizeof(info_json) - j, "\",\"ip\":\"%s\",\"acid\":\"%s\",\"enc_ver\":\"srun_bx1\"}", ip, acid);
-    if (n <= 0 || j + (size_t)n >= sizeof(info_json)) return false;
+    if (!append_json_escaped(sc->info_json, sizeof(sc->info_json), &j, password)) goto cleanup;
+    n = snprintf(sc->info_json + j, sizeof(sc->info_json) - j, "\",\"ip\":\"%s\",\"acid\":\"%s\",\"enc_ver\":\"srun_bx1\"}", ip, acid);
+    if (n <= 0 || j + (size_t)n >= sizeof(sc->info_json)) goto cleanup;
     j += (size_t)n;
 
-    uint8_t enc[384];
     size_t enc_len = 0;
-    if (!srun_xencode((const uint8_t *)info_json, j, challenge, enc, sizeof(enc), &enc_len)) return false;
+    if (!srun_xencode((const uint8_t *)sc->info_json, j, challenge, sc->enc, sizeof(sc->enc), &enc_len)) goto cleanup;
+    if (!srun_custom_base64(sc->enc, enc_len, sc->b64, sizeof(sc->b64))) goto cleanup;
+    snprintf(sc->info_param, sizeof(sc->info_param), "{SRBX1}%s", sc->b64);
 
-    char b64[520];
-    if (!srun_custom_base64(enc, enc_len, b64, sizeof(b64))) return false;
+    int cl = snprintf(sc->chkstr, sizeof(sc->chkstr), "%s%s%s%s%s%s%s%s%s200%s1%s%s",
+                      challenge, username, challenge, sc->hmd5, challenge, acid,
+                      challenge, ip, challenge, challenge, challenge, sc->info_param);
+    if (cl <= 0 || (size_t)cl >= sizeof(sc->chkstr)) goto cleanup;
 
-    char info_param[532];
-    snprintf(info_param, sizeof(info_param), "{SRBX1}%s", b64);
+    srun_sha1_hex((const uint8_t *)sc->chkstr, (size_t)cl, sc->chksum);
 
-    char chkstr[1024];
-    int cl = snprintf(chkstr, sizeof(chkstr), "%s%s%s%s%s%s%s%s%s200%s1%s%s",
-                      challenge, username, challenge, hmd5, challenge, acid,
-                      challenge, ip, challenge, challenge, challenge, info_param);
-    if (cl <= 0 || (size_t)cl >= sizeof(chkstr)) return false;
-
-    char chksum[41];
-    srun_sha1_hex((const uint8_t *)chkstr, (size_t)cl, chksum);
-
-    char u_enc[160], p_enc[80], i_enc[900];
-    if (!srun_url_encode(username, u_enc, sizeof(u_enc)) ||
-        !srun_url_encode(pwd_param, p_enc, sizeof(p_enc)) ||
-        !srun_url_encode(info_param, i_enc, sizeof(i_enc))) return false;
+    if (!srun_url_encode(username, sc->u_enc, sizeof(sc->u_enc)) ||
+        !srun_url_encode(sc->pwd_param, sc->p_enc, sizeof(sc->p_enc)) ||
+        !srun_url_encode(sc->info_param, sc->i_enc, sizeof(sc->i_enc))) goto cleanup;
 
     int ql = snprintf(out_query, out_cap,
                       "callback=jQuery1124001&action=login&username=%s&password=%s&ac_id=%s&ip=%s&chksum=%s&info=%s&n=200&type=1&os=Windows+10&name=Windows&double_stack=0",
-                      u_enc, p_enc, acid, ip, chksum, i_enc);
-    memset(info_json, 0, sizeof(info_json));
-    return ql > 0 && (size_t)ql < out_cap;
+                      sc->u_enc, sc->p_enc, acid, ip, sc->chksum, sc->i_enc);
+    ok = ql > 0 && (size_t)ql < out_cap;
+
+cleanup:
+    memset(sc, 0, sizeof(*sc));
+    free(sc);
+    return ok;
 }

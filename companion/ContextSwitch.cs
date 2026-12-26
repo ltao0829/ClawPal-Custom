@@ -48,7 +48,7 @@ public static class ContextSwitchContract
         if (config.MeetingEnabled && proc.Length > 0 && MeetingProcesses.Contains(proc, StringComparer.Ordinal))
             return ValidApp(config.MeetingApp, "audio");
         if (config.GameEnabled && gameActive)
-            return ValidApp(config.GameApp, "monitor");
+            return ValidApp(config.GameApp, "pc_monitor");
         if (config.DevEnabled && proc.Length > 0 && DevProcesses.Contains(proc, StringComparer.Ordinal))
             return ValidApp(config.DevApp, "antigravity");
         if (config.MusicEnabled && proc.Length > 0 && MusicProcesses.Contains(proc, StringComparer.Ordinal))
@@ -65,6 +65,7 @@ public static class ContextSwitchContract
 public sealed class ContextSwitchTracker
 {
     private string? pendingApp;
+    private bool pendingClear;
     private long pendingSinceMs;
     private string? activeApp;
     private int seq;
@@ -74,12 +75,37 @@ public sealed class ContextSwitchTracker
 
     public (string? App, int Seq) Sample(string? foregroundProcess, bool gameActive, bool musicPlaying, ContextSwitchConfig config, long nowMs)
     {
+        if (!config.Enabled)
+        {
+            pendingApp = null;
+            pendingClear = false;
+            activeApp = null;
+            return (null, seq);
+        }
+        long waitMs = Math.Clamp(config.DebounceSeconds, 1, 10) * 1000L;
         string? candidate = ContextSwitchContract.Resolve(foregroundProcess, gameActive, musicPlaying, config);
         if (candidate is null)
         {
             pendingApp = null;
+            if (activeApp is null)
+            {
+                pendingClear = false;
+                return (null, seq);
+            }
+            if (!pendingClear)
+            {
+                pendingClear = true;
+                pendingSinceMs = nowMs;
+                return (activeApp, seq);
+            }
+            if (nowMs - pendingSinceMs >= waitMs)
+            {
+                activeApp = null;
+                pendingClear = false;
+            }
             return (activeApp, seq);
         }
+        pendingClear = false;
         if (candidate == activeApp)
         {
             pendingApp = null;
@@ -91,7 +117,6 @@ public sealed class ContextSwitchTracker
             pendingSinceMs = nowMs;
             return (activeApp, seq);
         }
-        long waitMs = Math.Clamp(config.DebounceSeconds, 1, 10) * 1000L;
         if (nowMs - pendingSinceMs >= waitMs)
         {
             activeApp = candidate;

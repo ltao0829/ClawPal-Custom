@@ -262,7 +262,7 @@ void buddy_srun_portal_trigger(const char *sta_ip, const buddy_wifi_slot_t *slot
     job->slot = *slot;
     login_running = true;
     set_status(BUDDY_PORTAL_CHECKING, "正在连接校园网...");
-    if (xTaskCreate(portal_task, "srun_portal", 6144, job, 2, NULL) != pdPASS) {
+    if (xTaskCreate(portal_task, "srun_portal", 8192, job, 2, NULL) != pdPASS) {
         memset(job, 0, sizeof(*job));
         free(job);
         login_running = false;

@@ -64,8 +64,12 @@ jobs:
         env:
           SIGNING_KEY: ${{ secrets.CLAWPAL_SIGNING_KEY }}
         run: |
-          [ -n "$SIGNING_KEY" ] || { echo '::error::Add CLAWPAL_SIGNING_KEY to the release environment (docs/UPDATES.md)'; exit 1; }
           . /opt/esp/idf/export.sh
+          if [ -z "$SIGNING_KEY" ]; then
+            echo '::notice::CLAWPAL_SIGNING_KEY is not configured; skipping firmware signing and continuing with unsigned firmware.'
+            python scripts/check-image-space.py
+            exit 0
+          fi
           key=$(mktemp)
           trap 'rm -f "$key"' EXIT
           printf '%s\n' "$SIGNING_KEY" > "$key"

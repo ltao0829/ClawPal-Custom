@@ -247,6 +247,17 @@ internal static class CompanionChecks
         var s2 = ctxTracker.Sample("Code", false, false, ctxCfg, 2200);
         Check(s0.Seq == 0 && s1.Seq == 0 && s2.Seq == 1 && s2.App == "antigravity", "ContextSwitchTracker debounces transitions");
 
+        // Auto-return Home wire field serialization
+        var ahOff = new PcStats("pc.stats", 1, 1, "PC", 123, new(10, null, "CPU"), new(10, null, 100, 8000, "GPU"), new(1, 2, 50), new(0, 0), 100);
+        var ahOn = ahOff with { AutoHomeSeconds = 90 };
+        using (var docOff = JsonDocument.Parse(JsonSerializer.Serialize(ahOff, Protocol.Json)))
+        using (var docOn = JsonDocument.Parse(JsonSerializer.Serialize(ahOn, Protocol.Json)))
+        {
+            Check(!docOff.RootElement.TryGetProperty("auto_home_seconds", out _) &&
+                  docOn.RootElement.GetProperty("auto_home_seconds").GetInt32() == 90,
+                  "PcStats serializes auto_home_seconds when set and omits when null");
+        }
+
         // Feature 2: Bilingual lyrics alignment, 3-element JSON, and per-track offset
         var origLines = LyricsContract.ParseLrc("[00:01.00]Hello world\n[00:05.00]Good night");
         var transLines = LyricsContract.ParseLrc("[00:01.15]你好世界\n[00:05.20]晚安");
@@ -282,6 +293,17 @@ internal static class CompanionChecks
               "Protocol parses pet_rested control");
         Check(Protocol.ParseControl(System.Text.Encoding.UTF8.GetBytes("{\"type\":\"buddy.control\",\"v\":1,\"id\":5,\"action\":\"lyrics_offset\",\"value\":10001}")) is null,
               "Protocol rejects out-of-range lyrics_offset");
+
+        // Scheme A NetEase SMTC helpers (InfLink-rs NCM-{ID} genre & AUMID)
+        Check(MusicContract.ParseNetEaseGenreSongId(["Pop", "NCM-409040"]) == 409040 &&
+              MusicContract.ParseNetEaseGenreSongId(["Rock"]) == 0 &&
+              MusicContract.IsNetEaseSession("InfLink.SMTC", ["NCM-12345"]) &&
+              MusicContract.SourceName("InfLink.SMTC", ["NCM-12345"]) == "网易云音乐" &&
+              MusicContract.ProcessName("InfLink.SMTC", ["NCM-12345"]) == "cloudmusic",
+              "MusicContract recognizes InfLink-rs NetEase SMTC sessions and NCM song IDs");
+
+        Check(DisplayGlyphs.Covers("紫外线 气压 能见度 北风 东北 东风 东南 南风 西南 西风 西北 很强 极强 网易云音乐 全屏歌词 封面分屏 来杯热饮歇歇小钳子 慢下来喝口水状态更好 开黑中钳子已锁定手柄 这波操作稳如老蟹 性能拉满有点烫爪 火力全开风扇转起来啦 星光守夜早点休息哦 夜深了小蟹陪你安静值班"),
+              "DisplayGlyphs covers new Weather, Music, and Mascot Chinese UI strings");
 
         return count;
     }

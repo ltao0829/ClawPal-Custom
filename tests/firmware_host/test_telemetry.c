@@ -84,6 +84,10 @@ static void telemetry_checks(void)
           "telemetry: complete message parses every section");
     check(telemetry(telemetry_legacy, &s) && s.auto_open_apps && !s.music.running && !s.codex.available &&
           isnan(s.game.fps) && isnan(s.gpu_usage), "telemetry: older companion message keeps defaults");
+    check(telemetry_edit("\"auto_open_apps\":false",
+                         "\"auto_open_apps\":false,\"auto_open\":{\"music\":false,\"codex\":false,\"claude\":false,\"printer\":false,\"antigravity\":true,\"gemini\":false}", &s) &&
+          s.auto_open_antigravity && s.auto_open_apps,
+          "telemetry: auto_open_antigravity sets auto_open_apps");
 
     const char *controls = "\"control_error\":null,\"can_shuffle\":true,\"shuffle\":true,\"can_repeat\":true,\"repeat\":2,"
                            "\"can_seek\":true,\"can_volume\":true,\"volume\":35,\"muted\":false,\"art_color\":1193046}";
@@ -217,10 +221,15 @@ static void telemetry_checks(void)
     check(!telemetry("}{", NULL), "telemetry: unbalanced brackets are rejected");
     const char truncated[] = "{\"type\":\"pc.stats\"";
     check(!buddy_telemetry_parse(truncated, sizeof(truncated) - 1, &s), "telemetry: truncated message is rejected");
-    check(telemetry_edit("\"uptime_s\":3600", "\"uptime_s\":3600,\"context_app\":\"antigravity\",\"context_seq\":3,\"standby_mode\":\"photo\",\"standby_photo_id\":99,\"break_due\":true,\"active_min\":65", &s) &&
-          !strcmp(s.context_app, "antigravity") && s.context_seq == 3 &&
+    check(telemetry_edit("\"uptime_s\":3600", "\"uptime_s\":3600,\"context_app\":\"antigravity\",\"context_seq\":3,\"auto_home_seconds\":60,\"standby_mode\":\"photo\",\"standby_photo_id\":99,\"break_due\":true,\"active_min\":65", &s) &&
+          !strcmp(s.context_app, "antigravity") && s.context_seq == 3 && s.auto_home_seconds == 60 &&
           !strcmp(s.standby_mode, "photo") && s.standby_photo_id == 99 && s.break_due && s.active_minutes == 65,
-          "telemetry: context auto-switch, standby photo, and break reminder parse cleanly");
+          "telemetry: context auto-switch, auto-home, standby photo, and break reminder parse cleanly");
+    check(telemetry(telemetry_full, &s) && s.auto_home_seconds == 0,
+          "telemetry: omitted auto_home_seconds defaults to 0");
+    check(!telemetry_with("\"uptime_s\":3600", "\"uptime_s\":3600,\"auto_home_seconds\":3601") &&
+          !telemetry_with("\"uptime_s\":3600", "\"uptime_s\":3600,\"auto_home_seconds\":-1"),
+          "telemetry: out-of-range auto_home_seconds is rejected");
     check(!telemetry_with("\"uptime_s\":3600", "\"uptime_s\":3600,\"active_min\":1441"),
           "telemetry: out-of-range active_min is rejected");
 }

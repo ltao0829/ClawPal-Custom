@@ -23,7 +23,7 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = 'Kaayoos/clawpal'
+REPO = os.environ.get('GITHUB_REPOSITORY', 'ltao0829/ClawPal-Custom')
 API = 'https://api.github.com/repos/' + REPO
 SOURCE_NAME = 'ClawPal-Source-and-Licenses.zip'
 SDK_NAME = 'esp-idf-v5.5.2-with-submodules.tar.gz'
@@ -158,8 +158,9 @@ def preflight(ci=False):
     else:
         require(git('branch', '--show-current') == 'main', 'Release from the main branch.')
     origin = git('remote', 'get-url', 'origin').lower().rstrip('/')
-    require(origin in ('https://github.com/kaayoos/clawpal.git', 'https://github.com/kaayoos/clawpal',
-                       'git@github.com:kaayoos/clawpal.git'), 'Origin must be Kaayoos/clawpal.')
+    repo_l = REPO.lower()
+    require(origin in (f'https://github.com/{repo_l}.git', f'https://github.com/{repo_l}',
+                       f'git@github.com:{repo_l}.git'), f'Origin must be {REPO}.')
     require(not git('status', '--porcelain'), 'Commit your reviewed source changes before preparing a release. Nothing is auto-staged.')
     subprocess.run([sys.executable, str(ROOT / 'scripts/check-publication.py')], cwd=ROOT, check=True)
     return version(), git('rev-parse', 'HEAD')
@@ -169,7 +170,13 @@ def validate_payload(folder, ver, catalog):
     folder = Path(folder)
     manifest = json.loads((folder / 'clawpal-release.json').read_text(encoding='utf-8-sig'))
     require(manifest['schema'] == 2 and manifest['version'] == ver, 'Wrong release manifest version.')
-    models = {board['Id']: board for board in catalog['Boards']}
+    flash_env = os.environ.get('CLAWPAL_FLASH_MB', '').strip()
+    flash_bytes = int(flash_env) * 1048576 if flash_env else None
+    if flash_bytes is not None:
+        require(flash_bytes > 0, 'CLAWPAL_FLASH_MB must be a positive integer.')
+    selected = [board for board in catalog['Boards'] if flash_bytes is None or board.get('FlashBytes') == flash_bytes]
+    require(bool(selected), f'No boards match CLAWPAL_FLASH_MB={flash_env}.')
+    models = {board['Id']: board for board in selected}
     rows = manifest['boards']
     require(len(rows) == len(models) and {row['board'] for row in rows} == set(models), 'Missing or duplicate board firmware.')
     names = ['ClawPal-Setup.exe', 'ClawPal-Setup.exe.sha256', 'clawpal-release.json']

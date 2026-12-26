@@ -271,7 +271,7 @@ void bp_set_off(unsigned slot, bool off) { char k[3]; key(k, 'o', slot); set_u8(
 bool bp_developer(void) { return get_u8("dev") != 0; }
 void bp_set_developer(bool on) { set_u8("dev", on); }
 
-static void store_namespace(char *out, unsigned slot) { snprintf(out, 8, "pl%u", slot); }
+static void store_namespace(char *out, unsigned slot) { snprintf(out, 8, "pl%u", slot % 1000U); }
 
 static bool store_key_valid(const char *k)
 {
@@ -347,7 +347,8 @@ typedef struct {
 } running_t;
 /* Kept through panics, watchdog and software resets; lost when power goes. */
 static RTC_NOINIT_ATTR running_t s_running;
-static volatile int64_t s_alive_us;
+static portMUX_TYPE s_watch_mux = portMUX_INITIALIZER_UNLOCKED;
+static int64_t s_alive_us;
 static esp_timer_handle_t s_watch;
 
 static uint32_t running_check(const running_t *r) { return r->magic ^ (uint32_t)r->slot ^ r->hung ^ ((const uint32_t *)r->sha256)[0] ^ 0x1b873593u; }
@@ -357,7 +358,9 @@ static void mark(int slot, const uint8_t *sha, uint32_t hung)
     running_t r = {.magic = slot >= 0 ? RUNNING_MAGIC : 0, .slot = slot, .hung = hung};
     if (sha) memcpy(r.sha256, sha, 32);
     r.check = running_check(&r);
+    taskENTER_CRITICAL(&s_watch_mux);
     s_running = r;
+    taskEXIT_CRITICAL(&s_watch_mux);
 }
 
 /* A plugin that stops LVGL for 15 seconds is treated like one that crashed: LVGL's own timer
@@ -365,19 +368,35 @@ static void mark(int slot, const uint8_t *sha, uint32_t hung)
 static void watch(void *arg)
 {
     (void)arg;
-    if (s_running.magic != RUNNING_MAGIC || s_running.check != running_check(&s_running)) return;
-    if (esp_timer_get_time() - s_alive_us > 15000000) {
-        ESP_LOGE(TAG, "the UI has been stuck for 15 s with slot %ld loaded; restarting", (long)s_running.slot);
-        mark(s_running.slot, s_running.sha256, 1);
+    running_t r;
+    int64_t alive;
+    taskENTER_CRITICAL(&s_watch_mux);
+    r = s_running;
+    alive = s_alive_us;
+    taskEXIT_CRITICAL(&s_watch_mux);
+    if (r.magic != RUNNING_MAGIC || r.check != running_check(&r)) return;
+    if (esp_timer_get_time() - alive > 15000000) {
+        ESP_LOGE(TAG, "the UI has been stuck for 15 s with slot %ld loaded; restarting", (long)r.slot);
+        mark(r.slot, r.sha256, 1);
         esp_restart();
     }
 }
 
-static void heartbeat(lv_timer_t *timer) { (void)timer; s_alive_us = esp_timer_get_time(); }
+static void heartbeat(lv_timer_t *timer)
+{
+    (void)timer;
+    int64_t now = esp_timer_get_time();
+    taskENTER_CRITICAL(&s_watch_mux);
+    s_alive_us = now;
+    taskEXIT_CRITICAL(&s_watch_mux);
+}
 
 int bp_crashed_slot(uint8_t sha256[32])
 {
-    running_t r = s_running;
+    running_t r;
+    taskENTER_CRITICAL(&s_watch_mux);
+    r = s_running;
+    taskEXIT_CRITICAL(&s_watch_mux);
     mark(-1, NULL, 0);
     esp_reset_reason_t reason = esp_reset_reason();
     bool crash = reason == ESP_RST_PANIC || reason == ESP_RST_INT_WDT || reason == ESP_RST_TASK_WDT || reason == ESP_RST_WDT;
@@ -394,7 +413,10 @@ void bp_running(int slot, const uint8_t sha256[32])
         if (esp_timer_create(&args, &s_watch) == ESP_OK) esp_timer_start_periodic(s_watch, 1000000);
         lv_timer_create(heartbeat, 500, NULL);
     }
-    s_alive_us = esp_timer_get_time();
+    int64_t now = esp_timer_get_time();
+    taskENTER_CRITICAL(&s_watch_mux);
+    s_alive_us = now;
+    taskEXIT_CRITICAL(&s_watch_mux);
     mark(slot, sha256, 0);
 }
 
@@ -471,29 +493,32 @@ static void http_task(void *arg)
                                        .buffer_size = 1024, .disable_auto_redirect = false, .max_redirection_count = 3};
     esp_http_client_handle_t client = body ? esp_http_client_init(&config) : NULL;
     if (client && esp_http_client_open(client, 0) == ESP_OK) {
-        esp_http_client_fetch_headers(client);
-        int code = esp_http_client_get_status_code(client);
-        bool too_large = false;
-        for (;;) {
-            int n = esp_http_client_read(client, body + length, (int)(job->max - length));
-            if (n < 0) { code = CP_HTTP_FAILED; break; }
-            if (n == 0) {
-                /* Full buffer: one more byte means the body is longer than allowed. */
-                if (length == job->max) { char extra; too_large = esp_http_client_read(client, &extra, 1) > 0; }
-                break;
+        if (esp_http_client_fetch_headers(client) < 0) {
+            status = CP_HTTP_FAILED;
+        } else {
+            int code = esp_http_client_get_status_code(client);
+            bool too_large = false;
+            for (;;) {
+                int n = esp_http_client_read(client, body + length, (int)(job->max - length));
+                if (n < 0) { code = CP_HTTP_FAILED; break; }
+                if (n == 0) {
+                    /* Full buffer: one more byte means the body is longer than allowed. */
+                    if (length == job->max) { char extra; too_large = esp_http_client_read(client, &extra, 1) > 0; }
+                    break;
+                }
+                length += (size_t)n;
             }
-            length += (size_t)n;
+            status = too_large ? CP_HTTP_TOO_LARGE : code;
         }
-        status = too_large ? CP_HTTP_TOO_LARGE : code;
     }
     if (client) { esp_http_client_close(client); esp_http_client_cleanup(client); }
     if (body) body[length] = 0;
     board_lvgl_lock(-1);
+    s_http_busy = false;
     buddy_plugin_http_done(job->slot, job->generation, status, status >= 0 ? body : NULL, status >= 0 ? length : 0);
     board_lvgl_unlock();
     free(body);
     free(job);
-    s_http_busy = false;
     vTaskDelete(NULL);
 }
 

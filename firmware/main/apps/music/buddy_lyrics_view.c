@@ -23,7 +23,7 @@
 #define OFFSET_STEP_MS 500
 #define OFFSET_LIMIT_MS 5000
 #define HOLD_LOCAL_MS 3000U
-#define TOOLS_COLLAPSE_MS 4000U
+#define TOOLS_COLLAPSE_MS 6500U
 #define PANEL_PAD_X 18
 
 static struct {
@@ -76,8 +76,8 @@ static lv_obj_t *tool_btn(lv_obj_t *parent, int w, int h, const char *text, lv_o
     lv_obj_t *btn = plain_box(parent);
     lv_obj_set_size(btn, w, h);
     lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_ext_click_area(btn, 4);
-    lv_obj_set_style_radius(btn, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_ext_click_area(btn, 3);
+    lv_obj_set_style_radius(btn, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
     lv_obj_set_style_bg_color(btn, lv_color_hex(0x161D2B), 0);
     lv_obj_set_style_bg_opa(btn, LV_OPA_80, 0);
     lv_obj_set_style_border_width(btn, 1, 0);
@@ -124,35 +124,39 @@ static void layout_tools(void)
     bool wide = BOARD_DISPLAY_WIDTH >= 800;
     int pad_x = wide ? PANEL_PAD_X : 0;
     int x = 0;
+    const int btn_h = 32;
     if (lv.tools_expanded) {
         show(lv.minus_btn, true);
-        lv_obj_set_size(lv.minus_btn, 38, 26);
+        lv_obj_set_size(lv.minus_btn, 40, btn_h);
         lv_obj_set_pos(lv.minus_btn, x, 0);
-        x += 38 + 4;
-        lv_obj_set_size(lv.offset_btn, 52, 26);
+        x += 40 + 8;
+        lv_obj_set_size(lv.offset_btn, 56, btn_h);
         lv_obj_set_pos(lv.offset_btn, x, 0);
-        x += 52 + 4;
+        x += 56 + 8;
         show(lv.plus_btn, true);
-        lv_obj_set_size(lv.plus_btn, 38, 26);
+        lv_obj_set_size(lv.plus_btn, 40, btn_h);
         lv_obj_set_pos(lv.plus_btn, x, 0);
-        x += 38;
-        if (lv.has_trans) x += 6;
+        x += 40;
+        if (lv.has_trans) x += 8;
     } else {
         show(lv.minus_btn, false);
         show(lv.plus_btn, false);
-        lv_obj_set_size(lv.offset_btn, 54, 26);
+        lv_obj_set_size(lv.offset_btn, 56, btn_h);
         lv_obj_set_pos(lv.offset_btn, x, 0);
-        x += 54;
-        if (lv.has_trans) x += 6;
+        x += 56;
+        if (lv.has_trans) x += 8;
     }
     if (lv.has_trans) {
-        lv_obj_set_size(lv.biling_btn, 34, 26);
+        const char *bt = lv.biling_lbl ? lv_label_get_text(lv.biling_lbl) : "";
+        lv_coord_t btw = lv_txt_get_width(bt, (uint32_t)strlen(bt), &buddy_language_font_14, 0, LV_TEXT_FLAG_NONE);
+        int bw = LV_MAX(40, (int)btw + 16);
+        lv_obj_set_size(lv.biling_btn, bw, btn_h);
         lv_obj_set_pos(lv.biling_btn, x, 0);
-        x += 34;
+        x += bw;
     }
-    lv_obj_set_size(lv.tools, x, 26);
+    lv_obj_set_size(lv.tools, x, btn_h);
     if (wide) {
-        lv_obj_set_pos(lv.tools, lv.panel_w - pad_x - x, 10);
+        lv_obj_set_pos(lv.tools, lv.panel_w - pad_x - x, 8);
         int head_w = lv.panel_w - 2 * pad_x - x - 12;
         if (head_w < 40) head_w = 40;
         lv_obj_set_width(lv.heading, head_w);
@@ -698,6 +702,20 @@ void buddy_lyrics_view_set_open(bool open)
     }
     lv.shown = -2;
     refresh();
+}
+
+void buddy_lyrics_view_set_visible(bool visible)
+{
+    if (!lv.timer) return;
+    if (visible && lv.open) {
+        lv_timer_resume(lv.timer);
+        if (document_ready() && lv.sync.status == BUDDY_LYRICS_SYNCED) {
+            lv.shown = -2;
+            draw_synced(false);
+        }
+    } else {
+        lv_timer_pause(lv.timer);
+    }
 }
 
 bool buddy_lyrics_view_is_open(void) { return lv.open; }

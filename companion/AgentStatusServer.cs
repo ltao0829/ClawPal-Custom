@@ -54,6 +54,7 @@ internal sealed class AgentStatusServer(
         }
         var activeListener = listener!;
         Log.Write($"Agent status server listening on LAN port {BoundPort}.");
+        using var clientSlots = new SemaphoreSlim(8, 8);
         using var reg = cancellationToken.Register(() => { try { activeListener.Stop(); } catch (SocketException) { } catch (ObjectDisposedException) { } });
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -61,7 +62,12 @@ internal sealed class AgentStatusServer(
             try
             {
                 client = await activeListener.AcceptTcpClientAsync(cancellationToken);
-                _ = HandleClientAsync(client, cancellationToken);
+                if (!clientSlots.Wait(0))
+                {
+                    client.Dispose();
+                    continue;
+                }
+                _ = HandleClientAsync(client, clientSlots, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -82,7 +88,7 @@ internal sealed class AgentStatusServer(
         }
     }
 
-    private async Task HandleClientAsync(TcpClient client, CancellationToken cancellationToken)
+    private async Task HandleClientAsync(TcpClient client, SemaphoreSlim clientSlots, CancellationToken cancellationToken)
     {
         using var owned = client;
         try
@@ -145,6 +151,8 @@ internal sealed class AgentStatusServer(
             await WriteResponseAsync(stream, 200, "OK", json, timeout.Token);
         }
         catch (Exception error) when (error is IOException or SocketException or OperationCanceledException or ObjectDisposedException) { }
+        catch (Exception error) { Log.Write("Agent status client error: " + error.GetType().Name); }
+        finally { clientSlots.Release(); }
     }
 
     internal byte[] BuildPayloadBytes()

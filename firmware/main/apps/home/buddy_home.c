@@ -43,6 +43,10 @@ static const home_quotes_t quotes[BUDDY_MASCOT_STATE_COUNT] = {
     [BUDDY_MASCOT_MUSIC] = {{BT_CURRENTLY_UNAVAILABLE_VIBING, BT_THIS_ONE_HAS_A_GOOD_BEAT, BT_MAXIMUM_CRAB_VIBES, BT_PRETENDING_THIS_IS_A_MUSIC_VIDEO, BT_DO_NOT_DISTURB_THE_GROOVE}, 5},
     [BUDDY_MASCOT_THINKING] = {{BT_CONSULTING_THE_CRAB_BRAIN, BT_HMM_CLAWSOME_QUESTION, BT_CONNECTING_A_FEW_TINY_DOTS, BT_THINKING_VERY_CRABFULLY, BT_THERE_S_AN_IDEA_IN_HERE_SOMEWHERE}, 5},
     [BUDDY_MASCOT_WORKING] = {{BT_ON_IT, BT_DOING_TINY_CRAB_THINGS, BT_GIVE_ME_A_SEC_I_M_COOKING, BT_BUSY_MAKING_SOMETHING_HAPPEN, BT_WORKING_MY_LITTLE_CLAWS_OFF}, 5},
+    [BUDDY_MASCOT_COFFEE] = {{BT_CRAB_COFFEE_1, BT_CRAB_COFFEE_2}, 2},
+    [BUDDY_MASCOT_GAMING] = {{BT_CRAB_GAMING_1, BT_CRAB_GAMING_2}, 2},
+    [BUDDY_MASCOT_HOT] = {{BT_CRAB_HOT_1, BT_CRAB_HOT_2}, 2},
+    [BUDDY_MASCOT_NIGHT] = {{BT_CRAB_NIGHT_1, BT_CRAB_NIGHT_2}, 2},
 };
 
 static struct {
@@ -61,6 +65,8 @@ static struct {
     buddy_mascot_state_t activity_state;
     const char *activity_caption, *music_caption;
     uint8_t last_quotes[BUDDY_MASCOT_STATE_COUNT];
+    buddy_mascot_state_t live_scene;
+    int crab_base_x;
     bool reacting, connected, wifi_ready, music_open, codex_working;
 } home;
 
@@ -78,8 +84,8 @@ static void refresh_pet_badge(void)
     buddy_pet_snapshot_t snap;
     buddy_pet_get(&snap);
     char buf[96];
-    snprintf(buf, sizeof(buf), "Lv.%lu %s · %lum · %lu", (unsigned long)snap.level,
-             pet_level_title(snap.level), (unsigned long)snap.today_focus_min, (unsigned long)snap.taps);
+    snprintf(buf, sizeof(buf), "Lv.%lu %s · %lum", (unsigned long)snap.level,
+             pet_level_title(snap.level), (unsigned long)snap.today_focus_min);
     set_text(home.pet_badge, buf);
 }
 
@@ -116,6 +122,10 @@ static const char *random_caption(buddy_mascot_state_t state)
 static void show_activity_caption(void)
 {
     lv_obj_set_style_text_font(home.greeting, BOARD_DISPLAY_WIDTH<800?&buddy_language_font_16:&buddy_language_font_20, 0);
+    if (home.live_scene != BUDDY_MASCOT_STATE_COUNT && quotes[home.live_scene].count > 0) {
+        set_text(home.greeting, BT(quotes[home.live_scene].lines[home.taps % quotes[home.live_scene].count]));
+        return;
+    }
     set_text(home.greeting, buddy_retranslate(home.music_open ? home.music_caption : home.activity_caption));
 }
 static void choose_activity(void)
@@ -123,12 +133,25 @@ static void choose_activity(void)
     if (home.music_open) {
         home.music_caption = random_caption(BUDDY_MASCOT_MUSIC);
     } else {
-        static const buddy_mascot_state_t states[] = { BUDDY_MASCOT_TYPING, BUDDY_MASCOT_IDLE,
-            BUDDY_MASCOT_SLEEPING, BUDDY_MASCOT_CARRYING, BUDDY_MASCOT_THINKING, BUDDY_MASCOT_WORKING };
-        buddy_mascot_state_t candidates[8]; unsigned count = 0;
-        for (unsigned i = 0; i < sizeof(states) / sizeof(states[0]); ++i)
-            if (states[i] != home.activity_state) candidates[count++] = states[i];
-        /* Actual recorded Codex work gives keyboard activity extra weight. */
+        buddy_mascot_state_t candidates[10]; unsigned count = 0;
+        time_t now = time(NULL);
+        bool night = false;
+        if (now >= 1700000000) {
+            struct tm local;
+            localtime_r(&now, &local);
+            night = (local.tm_hour >= 22 || local.tm_hour < 6);
+        }
+        if (night) {
+            static const buddy_mascot_state_t night_states[] = { BUDDY_MASCOT_NIGHT, BUDDY_MASCOT_SLEEPING, BUDDY_MASCOT_IDLE, BUDDY_MASCOT_THINKING };
+            for (unsigned i = 0; i < sizeof(night_states) / sizeof(night_states[0]); ++i)
+                if (night_states[i] != home.activity_state) candidates[count++] = night_states[i];
+        } else {
+            static const buddy_mascot_state_t states[] = { BUDDY_MASCOT_TYPING, BUDDY_MASCOT_IDLE,
+                BUDDY_MASCOT_SLEEPING, BUDDY_MASCOT_CARRYING, BUDDY_MASCOT_THINKING, BUDDY_MASCOT_WORKING, BUDDY_MASCOT_COFFEE };
+            for (unsigned i = 0; i < sizeof(states) / sizeof(states[0]); ++i)
+                if (states[i] != home.activity_state) candidates[count++] = states[i];
+        }
+        /* Actual recorded AI work gives keyboard activity extra weight. */
         if (home.codex_working && home.activity_state != BUDDY_MASCOT_TYPING) {
             candidates[count++] = BUDDY_MASCOT_TYPING;
             candidates[count++] = BUDDY_MASCOT_TYPING;
@@ -141,6 +164,12 @@ static void choose_activity(void)
     if (!home.reacting) show_activity_caption();
 }
 static void move_crab(void *object, int32_t y) { lv_obj_set_y(object, (lv_coord_t)y); }
+static void move_crab_x(void *object, int32_t x) { lv_obj_set_x(object, (lv_coord_t)x); }
+static void restore_crab_x(lv_anim_t *anim)
+{
+    (void)anim;
+    if (home.crab) lv_obj_set_x(home.crab, (lv_coord_t)home.crab_base_x);
+}
 static void pet_crab(lv_event_t *event)
 {
     (void)event;
@@ -151,10 +180,40 @@ static void pet_crab(lv_event_t *event)
     lv_obj_set_style_text_font(home.greeting, BOARD_DISPLAY_WIDTH<800?&buddy_language_font_20:&buddy_language_font_24, 0);
     set_text(home.greeting, replies[(home.taps - 1) % 5]);
     lv_anim_del(home.crab, move_crab);
+    lv_anim_del(home.crab, move_crab_x);
+    lv_obj_set_x(home.crab, (lv_coord_t)home.crab_base_x);
+    lv_obj_set_y(home.crab, (lv_coord_t)HOME_CRAB_Y);
+    unsigned style = (home.taps - 1U) % 4U;
     lv_anim_t hop; lv_anim_init(&hop); lv_anim_set_var(&hop, home.crab);
-    lv_anim_set_exec_cb(&hop, move_crab); lv_anim_set_values(&hop, HOME_CRAB_Y, HOME_CRAB_Y-8);
-    lv_anim_set_time(&hop, 160); lv_anim_set_playback_time(&hop, 240);
-    lv_anim_set_path_cb(&hop, lv_anim_path_ease_out); lv_anim_start(&hop);
+    if (style == 2U) {
+        /* Playful sideways crab scuttle wiggle */
+        lv_anim_set_exec_cb(&hop, move_crab_x);
+        lv_anim_set_values(&hop, home.crab_base_x - 8, home.crab_base_x + 8);
+        lv_anim_set_time(&hop, 110); lv_anim_set_playback_time(&hop, 110);
+        lv_anim_set_repeat_count(&hop, 1);
+        lv_anim_set_path_cb(&hop, lv_anim_path_ease_in_out);
+        lv_anim_set_ready_cb(&hop, restore_crab_x);
+    } else if (style == 1U) {
+        /* Double-bounce cheer */
+        lv_anim_set_exec_cb(&hop, move_crab);
+        lv_anim_set_values(&hop, HOME_CRAB_Y, HOME_CRAB_Y - 10);
+        lv_anim_set_time(&hop, 120); lv_anim_set_playback_time(&hop, 150);
+        lv_anim_set_repeat_count(&hop, 1);
+        lv_anim_set_path_cb(&hop, lv_anim_path_ease_out);
+    } else if (style == 3U) {
+        /* Joyful high hop */
+        lv_anim_set_exec_cb(&hop, move_crab);
+        lv_anim_set_values(&hop, HOME_CRAB_Y, HOME_CRAB_Y - 16);
+        lv_anim_set_time(&hop, 180); lv_anim_set_playback_time(&hop, 260);
+        lv_anim_set_path_cb(&hop, lv_anim_path_ease_out);
+    } else {
+        /* Classic hop */
+        lv_anim_set_exec_cb(&hop, move_crab);
+        lv_anim_set_values(&hop, HOME_CRAB_Y, HOME_CRAB_Y - 10);
+        lv_anim_set_time(&hop, 160); lv_anim_set_playback_time(&hop, 240);
+        lv_anim_set_path_cb(&hop, lv_anim_path_ease_out);
+    }
+    lv_anim_start(&hop);
     buddy_home_tick();
 }
 
@@ -219,15 +278,17 @@ lv_obj_t *buddy_home_create(lv_obj_t *screen)
     const bool crab = buddy_theme_has_mascot() && BOARD_DISPLAY_HEIGHT >= 400;
     home.page = plain(screen, 0, 0, BOARD_DISPLAY_WIDTH, BOARD_DISPLAY_HEIGHT-44);
     lv_obj_set_style_bg_color(home.page, lv_color_hex(HOME_BG), 0); lv_obj_set_style_bg_opa(home.page, LV_OPA_COVER, 0);
-    home.time = label(home.page, "--:--", 28, 28, 395, &buddy_clock_font, HOME_INK);
+    home.time = label(home.page, "--:--", 28, 16, 395, &buddy_clock_font, HOME_INK);
     lv_obj_set_style_text_align(home.time, LV_TEXT_ALIGN_CENTER, 0);
-    home.date = label(home.page, BT(BT_WAITING_FOR_TIME), 32, 118, 387, &buddy_language_font_24, HOME_SECONDARY);
+    home.date = label(home.page, BT(BT_WAITING_FOR_TIME), 32, 98, 387, &buddy_language_font_24, HOME_SECONDARY);
     lv_obj_set_style_text_align(home.date, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_t *pet = NULL;
+    home.crab_base_x = 78;
+    home.live_scene = BUDDY_MASCOT_STATE_COUNT;
     if (crab) {
         home.pixels = heap_caps_malloc(CRAB_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         home.frame = (lv_img_dsc_t){.header = {.cf = LV_IMG_CF_INDEXED_4BIT, .w = CRAB_SIZE, .h = CRAB_SIZE}, .data_size = CRAB_BYTES, .data = home.pixels};
-        home.crab = lv_img_create(home.page); lv_obj_set_pos(home.crab, 78, 117); lv_img_set_antialias(home.crab, false);
+        home.crab = lv_img_create(home.page); lv_obj_set_pos(home.crab, home.crab_base_x, 117); lv_img_set_antialias(home.crab, false);
         lv_obj_clear_flag(home.crab, LV_OBJ_FLAG_CLICKABLE);
         /* The generous pet target covers the visible crab, including transparent pixels. */
         pet = plain(home.page, 66, 180, 312, 211); lv_obj_add_flag(pet, LV_OBJ_FLAG_CLICKABLE);
@@ -251,7 +312,7 @@ lv_obj_t *buddy_home_create(lv_obj_t *screen)
     lv_obj_set_height(home.greeting, 31);
     lv_obj_set_style_text_align(home.greeting, LV_TEXT_ALIGN_CENTER, 0);
     if (crab) {
-        home.pet_badge = label(home.page, "", 20, 152, 415, &buddy_language_font_14, HOME_SECONDARY);
+        home.pet_badge = label(home.page, "", 20, 128, 415, &buddy_language_font_14, HOME_SECONDARY);
         lv_obj_set_style_text_align(home.pet_badge, LV_TEXT_ALIGN_CENTER, 0);
         refresh_pet_badge();
     }
@@ -262,6 +323,7 @@ lv_obj_t *buddy_home_create(lv_obj_t *screen)
     /* Inside a case the Wi-Fi mark steps in from the frame; tapping opens Hosts & Wi-Fi. */
     home.wifi = buddy_theme_case() ? plain(home.page, 686, 12, 86, 36) : plain(home.page, 696, 8, 86, 36);
     lv_obj_add_flag(home.wifi, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(home.wifi, 6);
     lv_obj_set_style_radius(home.wifi, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
     lv_obj_set_style_bg_color(home.wifi, lv_color_hex(BUDDY_COLOR_PRESSED), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(home.wifi, LV_OPA_COVER, LV_STATE_PRESSED);
@@ -307,7 +369,7 @@ lv_obj_t *buddy_home_create(lv_obj_t *screen)
         lv_obj_set_style_bg_color(home.page,lv_color_hex(HOME_ACCENT),LV_PART_SCROLLBAR);lv_obj_set_style_width(home.page,3,LV_PART_SCROLLBAR);
         lv_obj_set_pos(home.time,12,30);lv_obj_set_width(home.time,260);lv_obj_set_style_text_font(home.time,&buddy_language_font_48,0);
         lv_obj_set_pos(home.date,12,96);lv_obj_set_width(home.date,260);lv_obj_set_style_text_font(home.date,&buddy_language_font_16,0);
-        if(crab){lv_obj_set_pos(home.crab,w-CRAB_SIZE-12,HOME_CRAB_Y);lv_obj_set_pos(pet,w-CRAB_SIZE-12,0);lv_obj_set_size(pet,CRAB_SIZE,CRAB_SIZE);}
+        if(crab){home.crab_base_x=w-CRAB_SIZE-12;lv_obj_set_pos(home.crab,home.crab_base_x,HOME_CRAB_Y);lv_obj_set_pos(pet,home.crab_base_x,0);lv_obj_set_size(pet,CRAB_SIZE,CRAB_SIZE);}
         else if(tiny){
             /* The first view is the clock alone, centred: the date, large numerals and the week.
              * The shortcuts wait one swipe below. */
@@ -368,6 +430,21 @@ void buddy_home_refresh(void)
         (stats->gemini.present && stats->gemini.available && !stats->gemini.stale && stats->gemini.working_count > 0) ||
         (stats->codex.activity.available && !stats->codex.activity.stale && stats->codex.activity.working_count > 0) ||
         (stats->claude.activity.available && !stats->claude.activity.stale && stats->claude.activity.working_count > 0));
+    bool hot_now = connected && stats && (
+        (isfinite(stats->cpu_usage) && stats->cpu_usage >= 88.0f) ||
+        (isfinite(stats->gpu_usage) && stats->gpu_usage >= 90.0f) ||
+        (isfinite(stats->cpu_temperature) && stats->cpu_temperature >= 85.0f) ||
+        (isfinite(stats->gpu_temperature) && stats->gpu_temperature >= 83.0f));
+    bool game_now = connected && stats && stats->game.active;
+    buddy_mascot_state_t next_scene = BUDDY_MASCOT_STATE_COUNT;
+    if (buddy_ui_break_active()) next_scene = BUDDY_MASCOT_COFFEE;
+    else if (game_now) next_scene = BUDDY_MASCOT_GAMING;
+    else if (hot_now) next_scene = BUDDY_MASCOT_HOT;
+    if (home.live_scene != next_scene) {
+        home.live_scene = next_scene;
+        home.frame_tick = lv_tick_get();
+        if (!home.reacting) show_activity_caption();
+    }
     bool music_open = connected && stats && stats->music.running;
     if (home.music_open != music_open) {
         home.music_open = music_open;
@@ -429,6 +506,13 @@ void buddy_home_apply_settings(const buddy_settings_t *settings)
     for (unsigned app = 0; app < BUDDY_APPS_MAX; ++app) if (home.rows[app]) lv_obj_add_flag(home.rows[app], LV_OBJ_FLAG_HIDDEN);
     lv_obj_t *last = NULL;
     const bool tiny = BOARD_DISPLAY_HEIGHT < 400;
+    int total_shown = 0;
+    for (unsigned i = 0; i < settings->home_count; ++i) {
+        const buddy_app_def_t *def = buddy_apps_find_key(settings->home_order[i]);
+        if (!def || def->id >= BUDDY_APPS_MAX || !home.rows[def->id] || (def->flags & BUDDY_APP_ALWAYS) || !buddy_settings_app_on(settings, def->key)) continue;
+        ++total_shown;
+    }
+    const bool compact_wide = total_shown > 4;
     int shown = 0;
     for (unsigned i = 0; i < settings->home_count; ++i) {
         /* Keys of apps this display does not have are kept in settings but have no row. */
@@ -436,9 +520,11 @@ void buddy_home_apply_settings(const buddy_settings_t *settings)
         if (!def || def->id >= BUDDY_APPS_MAX || !home.rows[def->id] || (def->flags & BUDDY_APP_ALWAYS) || !buddy_settings_app_on(settings, def->key)) continue;
         unsigned app = def->id;
         lv_obj_t *row = home.rows[app];
-        /* The smallest screen packs the rows it shows, 64 px apart. */
-        lv_obj_set_y(row,tiny?(home.rows_top?home.rows_top:132)+shown*64:BOARD_DISPLAY_WIDTH<800?(home.rows_top?home.rows_top:228)+(int)i*76:(settings->home_count > 4 ? 49 + (int)i * 76 : 67 + (int)i * 89));
-        lv_obj_set_height(row, tiny ? 58 : settings->home_count > 4 ? 70 : 78);
+        /* Pack only visible rows so disabling an app never leaves a blank hole. */
+        lv_obj_set_y(row, tiny ? (home.rows_top ? home.rows_top : 132) + shown * 64 :
+            BOARD_DISPLAY_WIDTH < 800 ? (home.rows_top ? home.rows_top : 228) + shown * 76 :
+            (compact_wide ? 54 + shown * 74 : 67 + shown * 89));
+        lv_obj_set_height(row, tiny ? 58 : compact_wide ? 68 : 78);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_HIDDEN);
         if (home.lines[app]) { lv_obj_clear_flag(home.lines[app], LV_OBJ_FLAG_HIDDEN); last = home.lines[app]; }
         ++shown;
@@ -470,14 +556,18 @@ void buddy_home_tick(void)
     buddy_pet_get(&pet_snap);
     buddy_mascot_state_t state = home.reacting ? BUDDY_MASCOT_HAPPY :
         buddy_ui_env()->pc_away ? BUDDY_MASCOT_SLEEPING :
-        buddy_ui_break_active() ? BUDDY_MASCOT_THINKING :
-        (pet_snap.pomo_mode && pet_snap.pomo_running) ? (pet_snap.pomo_phase == BUDDY_POMO_FOCUS ? BUDDY_MASCOT_WORKING : BUDDY_MASCOT_SLEEPING) :
+        buddy_ui_break_active() ? BUDDY_MASCOT_COFFEE :
+        (pet_snap.pomo_mode && pet_snap.pomo_running) ? (pet_snap.pomo_phase == BUDDY_POMO_FOCUS ? BUDDY_MASCOT_WORKING : BUDDY_MASCOT_COFFEE) :
+        (home.live_scene != BUDDY_MASCOT_STATE_COUNT) ? home.live_scene :
         home.codex_working ? BUDDY_MASCOT_TYPING :
         home.music_open ? BUDDY_MASCOT_MUSIC : home.activity_state;
-    /* Sleeping/thinking contain bubbles above the crab. Keep every supplied
-     * frame below the date and above the caption without changing its pixels. */
+    /* Keep states with overhead props cleanly below the pet badge and above the caption. */
     if (!home.reacting) {
-        int y = BOARD_DISPLAY_WIDTH<800?HOME_CRAB_Y:(state == BUDDY_MASCOT_SLEEPING ? 135 : state == BUDDY_MASCOT_THINKING ? 129 : 117);
+        bool tall = (state == BUDDY_MASCOT_SLEEPING || state == BUDDY_MASCOT_THINKING ||
+                     state == BUDDY_MASCOT_COFFEE || state == BUDDY_MASCOT_HOT ||
+                     state == BUDDY_MASCOT_STORM || state == BUDDY_MASCOT_SNOWY ||
+                     state == BUDDY_MASCOT_NIGHT || state == BUDDY_MASCOT_GAMING);
+        int y = BOARD_DISPLAY_WIDTH < 800 ? HOME_CRAB_Y : (state == BUDDY_MASCOT_SLEEPING ? 135 : tall ? 130 : 117);
         if (lv_obj_get_y(home.crab) != y) lv_obj_set_y(home.crab, y);
     }
     const lv_img_dsc_t *source = &buddy_mascot_frames[state][frame];

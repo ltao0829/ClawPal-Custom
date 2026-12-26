@@ -54,6 +54,8 @@ def sources():
     files += sorted((FW / "language").glob("*.c"))
     # The Pins scenes check their pictures as POST /pin does.
     files.append(FW / "network" / "buddy_pin_jpeg.c")
+    # Dynamic CLF1 lyrics font atlas parser used by buddy_lyrics_view.c.
+    files.append(FW / "network" / "buddy_lyrics_font.c")
     files.append(HERE / "sim_main.c")
     # Plugins: the host the display runs, a stand-in for its flash and loader, and the example
     # plugins compiled in (plugin_sources).

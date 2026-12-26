@@ -185,6 +185,8 @@ public sealed record PcStats(string Type, int V, long Seq, string Hostname, long
     // Optional context auto-switch target & monotonic sequence.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ContextApp = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ContextSeq = null,
+    // Optional touch-inactivity timeout (seconds, 15..3600) to auto-return Home & resume context switch; omitted/0 disables.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? AutoHomeSeconds = null,
     // Optional standby clock mode ("classic" | "art" | "photo") & current photo id.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StandbyMode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? StandbyPhotoId = null,
@@ -363,6 +365,31 @@ public static class MusicContract
         ("AIMP.exe", "AIMP"), ("Winamp.exe", "Winamp"), ("YouTube Music.exe", "YouTube Music"),
     ];
 
+    public static long ParseNetEaseGenreSongId(IEnumerable<string>? genres)
+    {
+        if (genres is null) return 0;
+        foreach (var raw in genres)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string s = raw.Trim();
+            if (s.StartsWith("NCM-", StringComparison.OrdinalIgnoreCase) && long.TryParse(s[4..], out long id) && id > 0)
+                return id;
+        }
+        return 0;
+    }
+
+    public static bool IsNetEaseSession(string? appId, IEnumerable<string>? genres = null)
+    {
+        if (ParseNetEaseGenreSongId(genres) > 0) return true;
+        if (string.IsNullOrWhiteSpace(appId)) return false;
+        return appId.Contains("cloudmusic", StringComparison.OrdinalIgnoreCase) ||
+               appId.Contains("inflink", StringComparison.OrdinalIgnoreCase) ||
+               appId.Contains("netease", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string SourceName(string? appId, IEnumerable<string>? genres) =>
+        IsNetEaseSession(appId, genres) ? "网易云音乐" : SourceName(appId);
+
     public static string SourceName(string? appId)
     {
         if (string.IsNullOrWhiteSpace(appId)) return "";
@@ -379,6 +406,9 @@ public static class MusicContract
     }
 
     // The volume mixer lists Win32 players by process; packaged and browser-tab identities are not mapped.
+    public static string? ProcessName(string? appId, IEnumerable<string>? genres) =>
+        IsNetEaseSession(appId, genres) ? "cloudmusic" : ProcessName(appId);
+
     public static string? ProcessName(string? appId)
     {
         if (IsSpotifySession(appId)) return "Spotify";

@@ -547,7 +547,7 @@
     "open_licenses": "Licenses & credits",
     "whats_new_title": "What's new",
     "whats_new_subtitle": "What ClawPal {0} added",
-    "whats_new_items": "Pin any part of your screen to the display: press Win+Alt+P and drag\nRemove all pins at once, on the display or from the tray\nPlugins: add apps other people made, under Settings > Plugins\nTry ISS Tracker, the first plugin in the catalog\nA guide and a plugin SDK for building your own apps",
+    "whats_new_items": "Global break reminder banner shown across all display pages\nAuto-return to Home after touch inactivity, resuming active context\nWeather adds 7-day forecast, UV, pressure, visibility & wind direction\nFullscreen lyrics toggle & InfLink-rs NetEase Cloud Music SMTC sync\nNew crab animations: coffee, gaming, hot load, night, snow & storm\nHardened SoftAP Wi-Fi provisioning and multi-host wireless pairing",
     "join_discord": "Join our Discord",
     "about_device_hint": "On your display, hold the version text on Home to open its About page.",
     "install_license_notice": "ClawPal is GPLv3 software by MinimalPulse. By installing, you accept the separate terms for bundled third-party components, including the Windows SDK. Read the included licenses below.",
@@ -886,7 +886,15 @@
     "break_reminder_label": "Break reminder",
     "break_reminder_note": "Remind you to drink water and stretch after continuous PC use.",
     "break_reminder_off": "Off",
-    "break_reminder_min": "{0} min"
+    "break_reminder_min": "{0} min",
+    "auto_return_home_card": "Auto-return to Home",
+    "auto_return_home_switch": "Return to Home after inactivity",
+    "auto_return_home_delay": "Return delay",
+    "auto_return_home_note": "When on, the display returns to Home after no touch for this time, then switches to the active context page if context auto-switch is enabled. When off, the display stays on the current page.",
+    "smtc_timeline_ready": "SMTC timeline active ({0}): synced lyrics & seeking supported.",
+    "smtc_timeline_missing_ncm": "No real SMTC timeline reported. For stock NetEase Cloud Music, install BetterNCM + InfLink-rs to enable exact sync & seeking.",
+    "wireless_pair_new_board": "Pair new board wirelessly",
+    "wireless_pair_success_connecting": "Paired wirelessly. Connecting..."
   },
   "companion_studio": {
     "arrange_your_shortcuts_your_crab_keeps_the_best_seat": "Arrange the shortcuts on your display's home.",
@@ -1494,7 +1502,35 @@
     "pet_pomo_focusing": "Focusing · %s left",
     "pet_pomo_resting": "Break time · %s left",
     "pet_tap_4": "Keep going, you got this!",
-    "pet_tap_5": "Claw high-five!"
+    "pet_tap_5": "Claw high-five!",
+    "7_days": "7 days",
+    "uv_index": "UV Index",
+    "pressure": "Pressure",
+    "visibility": "Visibility",
+    "uv_low": "Low",
+    "uv_mod": "Mod",
+    "uv_high": "High",
+    "uv_very_high": "V.High",
+    "uv_extreme": "Extreme",
+    "dir_n": "N",
+    "dir_ne": "NE",
+    "dir_e": "E",
+    "dir_se": "SE",
+    "dir_s": "S",
+    "dir_sw": "SW",
+    "dir_w": "W",
+    "dir_nw": "NW",
+    "netease_music": "NetEase Music",
+    "lyrics_expand": "Expand",
+    "lyrics_split": "Split",
+    "crab_coffee_1": "Sipping coffee, recharging claws",
+    "crab_coffee_2": "Take a breather & sip something warm",
+    "crab_gaming_1": "Game on! Claws locked in",
+    "crab_gaming_2": "High score energy detected",
+    "crab_hot_1": "Phew, running warm over here!",
+    "crab_hot_2": "Full throttle — fan mode on",
+    "crab_night_1": "Quiet hours under the stars",
+    "crab_night_2": "Cozy night watch in progress"
   },
   "formats": {
     "display": [
@@ -1585,7 +1621,8 @@
       "printer_status_0",
       "pin_shortcut_taken",
       "pin_shortcut_in_use",
-      "antigravity_usage_note"
+      "antigravity_usage_note",
+      "smtc_timeline_ready"
     ]
   }
 }

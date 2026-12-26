@@ -125,10 +125,15 @@ static void unload(unsigned slot)
     s->http_generation = 0;
     s->http_busy = false;
     bp_unload(s->elf);
-    bp_running(-1, NULL);
     s->elf = NULL;
     s->registered = s->created = false;
     memset(&s->app, 0, sizeof(s->app));
+    int remaining = -1;
+    for (unsigned j = 0; j < BUDDY_PLUGIN_SLOTS; ++j) {
+        if (host.slots[j].elf && host.slots[j].manifest) { remaining = (int)j; break; }
+    }
+    if (remaining >= 0) bp_running(remaining, host.slots[remaining].manifest->sha256);
+    else bp_running(-1, NULL);
     ESP_LOGI(TAG, "slot %u unloaded", slot);
 }
 

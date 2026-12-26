@@ -38,9 +38,12 @@ public sealed class Configuration
     public bool ContextMeetingEnabled { get; set; } = true;
     public string ContextMeetingApp { get; set; } = "audio";
     public bool ContextGameEnabled { get; set; } = true;
-    public string ContextGameApp { get; set; } = "monitor";
+    public string ContextGameApp { get; set; } = "pc_monitor";
     public bool ContextMusicEnabled { get; set; } = true;
     public string ContextMusicApp { get; set; } = "music";
+    // Auto-return to Home after touch inactivity (then follow active context if enabled).
+    public bool AutoReturnHomeEnabled { get; set; }
+    public int AutoReturnHomeSeconds { get; set; } = 60;
     // Standby clock / photo frame settings.
     public string StandbyMode { get; set; } = "art";
     public string PhotoFolder { get; set; } = "";
@@ -52,9 +55,12 @@ public sealed class Configuration
 
     public int GetLyricsOffsetMs(string trackKey)
     {
-        if (!string.IsNullOrEmpty(trackKey) && TrackLyricsOffsets is { } map && map.TryGetValue(trackKey, out int val))
-            return Math.Clamp(val, -LyricsContract.MaxOffsetMs, LyricsContract.MaxOffsetMs);
-        return Math.Clamp(LyricsOffsetMs, -LyricsContract.MaxOffsetMs, LyricsContract.MaxOffsetMs);
+        lock (gate)
+        {
+            if (!string.IsNullOrEmpty(trackKey) && TrackLyricsOffsets is { } map && map.TryGetValue(trackKey, out int val))
+                return Math.Clamp(val, -LyricsContract.MaxOffsetMs, LyricsContract.MaxOffsetMs);
+            return Math.Clamp(LyricsOffsetMs, -LyricsContract.MaxOffsetMs, LyricsContract.MaxOffsetMs);
+        }
     }
 
     public void SetLyricsOffsetMs(string trackKey, int offsetMs)

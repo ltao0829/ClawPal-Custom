@@ -127,7 +127,7 @@ static volatile int pending_wifi_slot = -1;
 static volatile bool req_open_setup_ap;
 static volatile bool req_close_setup_ap;
 static volatile bool req_reconnect_wifi;
-static volatile int64_t defer_close_ap_until_us;
+static int64_t defer_close_ap_until_us;
 static volatile bool setup_ap_starting;
 static char setup_ap_error[48];
 static volatile uint8_t last_disc_reason;
@@ -159,15 +159,39 @@ static portMUX_TYPE confirm_lock = portMUX_INITIALIZER_UNLOCKED;
 static buddy_confirm_action_t confirm_pending, confirm_granted, confirm_denied;
 static int64_t confirm_pending_until, confirm_granted_until, confirm_denied_until;
 
+static int64_t get_defer_close_ap(void)
+{
+    xSemaphoreTake(state_lock, portMAX_DELAY);
+    int64_t value = defer_close_ap_until_us;
+    xSemaphoreGive(state_lock);
+    return value;
+}
+
+static void set_defer_close_ap(int64_t value)
+{
+    xSemaphoreTake(state_lock, portMAX_DELAY);
+    defer_close_ap_until_us = value;
+    xSemaphoreGive(state_lock);
+}
+
+static void copy_station_ssid(char out[33])
+{
+    xSemaphoreTake(state_lock, portMAX_DELAY);
+    strlcpy(out, station_ssid, 33);
+    xSemaphoreGive(state_lock);
+}
+
 static void publish_state(buddy_connection_state_t state, const char *detail)
 {
     published_state = state;
     if (callbacks.on_state) {
         char ip[sizeof(station_ip)];
+        char ssid_copy[sizeof(station_ssid)];
         xSemaphoreTake(state_lock, portMAX_DELAY);
         strlcpy(ip, station_ip, sizeof(ip));
+        strlcpy(ssid_copy, station_ssid, sizeof(ssid_copy));
         xSemaphoreGive(state_lock);
-        callbacks.on_state(state, station_ssid, ip, detail ? detail : "");
+        callbacks.on_state(state, ssid_copy, ip, detail ? detail : "");
     }
 }
 
@@ -351,7 +375,7 @@ void buddy_network_close_setup_ap(void)
 {
     req_open_setup_ap = false;
     setup_ap_starting = false;
-    defer_close_ap_until_us = 0;
+    if (state_lock) set_defer_close_ap(0);
     req_close_setup_ap = true;
 }
 
@@ -520,6 +544,14 @@ static bool activity_waiting(const buddy_codex_activity_t *activity)
     return false;
 }
 
+static bool ext_agent_waiting(const buddy_external_agent_t *agent)
+{
+    if (!agent || !agent->available || agent->stale) return false;
+    for (uint32_t i = 0; i < agent->item_count && i < 3; ++i)
+        if (strcmp(agent->items[i].state, "waiting") == 0) return true;
+    return false;
+}
+
 static void expire_music_command_locked(int64_t now)
 {
     if (music_command_pending && now - pending_music_command.queued_at_us > CONTROL_QUEUE_TIMEOUT_US) {
@@ -533,7 +565,7 @@ static void expire_music_command_locked(int64_t now)
 static void send_music_command(void *argument)
 {
     uint32_t id = (uint32_t)(uintptr_t)argument;
-    music_command_t command;
+    music_command_t command = {0};
     xSemaphoreTake(state_lock, portMAX_DELAY);
     int64_t now = esp_timer_get_time();
     expire_music_command_locked(now);
@@ -725,7 +757,8 @@ static esp_err_t websocket_handler(httpd_req_t *request)
         if (stats.music.can_seek) music_capabilities |= MUSIC_SEEK;
         if (stats.music.can_volume) music_capabilities |= MUSIC_VOLUME | MUSIC_MUTE;
     }
-    if (activity_waiting(&stats.codex.activity) || activity_waiting(&stats.claude.activity)) music_capabilities |= MUSIC_FOCUS;
+    if (activity_waiting(&stats.codex.activity) || activity_waiting(&stats.claude.activity) ||
+        ext_agent_waiting(&stats.antigravity) || ext_agent_waiting(&stats.gemini)) music_capabilities |= MUSIC_FOCUS;
     if (stats.shortcuts.present) music_capabilities |= MUSIC_SHORTCUT;
     if (stats.mixer.present) music_capabilities |= MUSIC_MIXER_VOLUME | MUSIC_MIXER_MUTE;
     if (stats.pins.present) music_capabilities |= MUSIC_PIN_REMOVE | MUSIC_PIN_CLEAR;
@@ -1315,7 +1348,9 @@ static esp_err_t settings_get_handler(httpd_req_t *request)
     cJSON *json = buddy_settings_json(&settings);
     if (!json) return ESP_ERR_NO_MEM;
     cJSON_AddStringToObject(json, "version", esp_app_get_description()->version);
-    cJSON_AddStringToObject(json, "wifi_ssid", station_ssid);
+    char ssid_copy[sizeof(station_ssid)];
+    copy_station_ssid(ssid_copy);
+    cJSON_AddStringToObject(json, "wifi_ssid", ssid_copy);
     cJSON_AddStringToObject(json, "model", CLAWPAL_BOARD_NAME);
     char *response = cJSON_PrintUnformatted(json); cJSON_Delete(json);
     if (!response) return ESP_ERR_NO_MEM;
@@ -1614,7 +1649,7 @@ static void discovery_task(void *argument)
             if (length != (int)(sizeof(prefix) - 1 + 32) ||
                 memcmp(request, prefix, sizeof(prefix) - 1) != 0) continue;
             const char *nonce = request + sizeof(prefix) - 1;
-            if (!is_hex_string(nonce, 32)) continue;
+            if (!buddy_auth_is_hex(nonce, 32)) continue;
             /* Protocol 2: the reply hands out a challenge for signed requests, and
              * the proof covers it so it cannot be swapped on the way. */
             uint8_t random_bytes[16];
@@ -1707,7 +1742,9 @@ static esp_err_t apply_station_slot(int slot)
         ssid = p.wifi[slot].ssid;
         pass = p.wifi[slot].password;
     }
+    xSemaphoreTake(state_lock, portMAX_DELAY);
     apply_sta_config_locked(ssid, pass);
+    xSemaphoreGive(state_lock);
     last_disc_reason = 0;
     esp_wifi_scan_stop();
     esp_wifi_disconnect();
@@ -1830,7 +1867,7 @@ static bool decode_form_value(const char *source, size_t source_size, char *dest
     return true;
 }
 
-static bool form_field(const char *body, const char *key, char *out, size_t size)
+static int form_field(const char *body, const char *key, char *out, size_t size)
 {
     bool found = false;
     size_t key_size = strlen(key);
@@ -1840,12 +1877,12 @@ static bool form_field(const char *body, const char *key, char *out, size_t size
         if (!end) end = part + strlen(part);
         const char *equals = memchr(part, '=', end - part);
         if (equals && (size_t)(equals - part) == key_size && memcmp(part, key, key_size) == 0) {
-            if (found || !decode_form_value(equals + 1, end - equals - 1, out, size)) return false;
+            if (found || !decode_form_value(equals + 1, end - equals - 1, out, size)) return -1;
             found = true;
         }
         part = *end ? end + 1 : end;
     }
-    return found;
+    return found ? 1 : 0;
 }
 
 static esp_err_t setup_post(httpd_req_t *request)
@@ -1881,15 +1918,21 @@ static esp_err_t setup_post(httpd_req_t *request)
     cfg.used = true;
     cfg.portal_acid = 1;
     char slot_str[8] = "-1", portal_str[8] = "", acid_str[8] = "1";
-    bool valid = form_field(body, "ssid", cfg.ssid, sizeof(cfg.ssid)) && cfg.ssid[0] &&
-                 (form_field(body, "password", cfg.password, sizeof(cfg.password)) || (cfg.password[0] = '\0', true)) &&
+    int ssid_res = form_field(body, "ssid", cfg.ssid, sizeof(cfg.ssid));
+    int pw_res = form_field(body, "password", cfg.password, sizeof(cfg.password));
+    if (pw_res == 0) cfg.password[0] = '\0';
+    bool valid = (ssid_res == 1) && cfg.ssid[0] && (pw_res >= 0) &&
                  (strlen(cfg.password) == 0 || (strlen(cfg.password) >= 8 && strlen(cfg.password) <= 63) || is_hex_string(cfg.password, 64));
-    form_field(body, "slot", slot_str, sizeof(slot_str));
-    if (form_field(body, "portal", portal_str, sizeof(portal_str)) && strcmp(portal_str, "1") == 0) {
+    if (form_field(body, "slot", slot_str, sizeof(slot_str)) < 0) valid = false;
+    int portal_res = form_field(body, "portal", portal_str, sizeof(portal_str));
+    if (portal_res < 0) valid = false;
+    if (portal_res == 1 && strcmp(portal_str, "1") == 0) {
         cfg.portal_type = BUDDY_PORTAL_SRUN4K;
-        form_field(body, "p_user", cfg.portal_user, sizeof(cfg.portal_user));
-        form_field(body, "p_pass", cfg.portal_pass, sizeof(cfg.portal_pass));
-        if (form_field(body, "p_acid", acid_str, sizeof(acid_str)) && acid_str[0]) {
+        if (form_field(body, "p_user", cfg.portal_user, sizeof(cfg.portal_user)) < 0) valid = false;
+        if (form_field(body, "p_pass", cfg.portal_pass, sizeof(cfg.portal_pass)) < 0) valid = false;
+        int acid_res = form_field(body, "p_acid", acid_str, sizeof(acid_str));
+        if (acid_res < 0) valid = false;
+        else if (acid_res == 1 && acid_str[0]) {
             long ac = strtol(acid_str, NULL, 10);
             if (ac >= 0 && ac <= 9999) cfg.portal_acid = (uint16_t)ac;
         }
@@ -1909,7 +1952,7 @@ static esp_err_t setup_post(httpd_req_t *request)
     httpd_resp_set_type(request, "text/html; charset=utf-8");
     send_setup_page(request,true);
     manual_setup_ap = false;
-    defer_close_ap_until_us = esp_timer_get_time() + 1500000LL;
+    set_defer_close_ap(esp_timer_get_time() + 1500000LL);
     pending_wifi_slot = saved_slot;
     req_close_setup_ap = true;
     req_reconnect_wifi = true;
@@ -1929,7 +1972,11 @@ static void stop_provisioning(bool restore_sta)
         setup_server = NULL;
     }
     /* Clear station_ssid before leaving AP mode so WIFI_EVENT_STA_START does not race with a pending new SSID. */
-    if (!restore_sta) station_ssid[0] = '\0';
+    if (!restore_sta) {
+        xSemaphoreTake(state_lock, portMAX_DELAY);
+        station_ssid[0] = '\0';
+        xSemaphoreGive(state_lock);
+    }
     esp_wifi_stop();
     vTaskDelay(pdMS_TO_TICKS(50));
     esp_wifi_set_mode(WIFI_MODE_STA);
@@ -2069,7 +2116,9 @@ static esp_err_t start_provisioning(bool manual)
 static void wifi_event(void *argument, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        if (station_ssid[0]) esp_wifi_connect();
+        char ssid_copy[sizeof(station_ssid)];
+        copy_station_ssid(ssid_copy);
+        if (ssid_copy[0]) esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         const wifi_event_sta_disconnected_t *disc = data;
         if (disc) {
@@ -2119,11 +2168,11 @@ static void connection_task(void *argument)
             req_open_setup_ap = false;
             if (start_provisioning(true) != ESP_OK) ESP_LOGW(TAG, "Manual Wi-Fi setup failed");
         }
-        int64_t defer_until = defer_close_ap_until_us;
+        int64_t defer_until = get_defer_close_ap();
         bool defer_ready = (defer_until == 0 || now >= defer_until);
         if (req_close_setup_ap && defer_ready) {
             req_close_setup_ap = false;
-            defer_close_ap_until_us = 0;
+            set_defer_close_ap(0);
             stop_provisioning(!req_reconnect_wifi);
             disconnected_since_us = now;
             last_connect_attempt = now;
@@ -2198,13 +2247,15 @@ static void connection_task(void *argument)
                     }
                 }
             }
-            if (!provisioning && (!station_ssid[0] || now - disconnected_since_us >= SETUP_FALLBACK_US)) {
+            char ssid_copy[sizeof(station_ssid)];
+            copy_station_ssid(ssid_copy);
+            if (!provisioning && (!ssid_copy[0] || now - disconnected_since_us >= SETUP_FALLBACK_US)) {
                 if (start_provisioning(false) != ESP_OK) {
                     ESP_LOGW(TAG, "Wi-Fi setup could not start; will retry");
                 }
             }
             int64_t retry_gap = provisioning ? (25LL * 1000 * 1000) : (5LL * 1000 * 1000);
-            if (!manual_setup_ap && station_ssid[0] && now - last_connect_attempt >= retry_gap) {
+            if (!manual_setup_ap && ssid_copy[0] && now - last_connect_attempt >= retry_gap) {
                 esp_wifi_connect();
                 last_connect_attempt = now;
             }

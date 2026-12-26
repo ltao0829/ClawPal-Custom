@@ -41,9 +41,15 @@ static void hex(const uint8_t *bytes, size_t length, char *out)
 static bool hmac_hex(const char *message, size_t length, char out[65])
 {
     uint8_t digest[32];
+    char key[65];
+    lock();
+    memcpy(key, token, sizeof(key));
+    unlock();
     const mbedtls_md_info_t *algorithm = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-    if (!algorithm || mbedtls_md_hmac(algorithm, (const uint8_t *)token, 64,
-                                      (const uint8_t *)message, length, digest) != 0) return false;
+    bool ok = algorithm && mbedtls_md_hmac(algorithm, (const uint8_t *)key, 64,
+                                           (const uint8_t *)message, length, digest) == 0;
+    memset(key, 0, sizeof(key));
+    if (!ok) return false;
     hex(digest, sizeof(digest), out);
     return true;
 }
@@ -70,8 +76,23 @@ void buddy_auth_challenge(const char *nonce, const uint8_t random_bytes[16], int
         }
     }
     hex(random_bytes, 16, out);
-    auth_challenge_t *slot = &challenges[next_slot];
-    next_slot = (next_slot + 1) % BUDDY_AUTH_CHALLENGES;
+    /* Prefer expired or unused slots so unauthenticated discovery packets cannot evict an active session. */
+    size_t chosen = BUDDY_AUTH_CHALLENGES;
+    for (size_t i = 0; i < BUDDY_AUTH_CHALLENGES; ++i) {
+        if (challenges[i].expires_us <= now_us) { chosen = i; break; }
+    }
+    if (chosen == BUDDY_AUTH_CHALLENGES) {
+        for (size_t i = 0; i < BUDDY_AUTH_CHALLENGES; ++i) {
+            if (challenges[i].last_counter == 0) { chosen = i; break; }
+        }
+    }
+    if (chosen == BUDDY_AUTH_CHALLENGES) {
+        chosen = next_slot;
+        next_slot = (next_slot + 1) % BUDDY_AUTH_CHALLENGES;
+    } else {
+        next_slot = (unsigned)((chosen + 1) % BUDDY_AUTH_CHALLENGES);
+    }
+    auth_challenge_t *slot = &challenges[chosen];
     strlcpy(slot->nonce, nonce, sizeof(slot->nonce));
     strlcpy(slot->challenge, out, sizeof(slot->challenge));
     slot->last_counter = 0;

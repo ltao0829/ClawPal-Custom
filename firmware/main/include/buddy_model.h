@@ -314,6 +314,8 @@ typedef struct {
     /* Optional context auto-switch target & monotonic sequence from the PC. */
     char context_app[16];
     uint32_t context_seq;
+    /* Optional touch-inactivity timeout (seconds, 0 = disabled) to auto-return Home & resume context switch. */
+    uint32_t auto_home_seconds;
     /* Optional standby clock style ("classic" | "art" | "photo") and uploaded photo id. */
     char standby_mode[16];
     uint32_t standby_photo_id;

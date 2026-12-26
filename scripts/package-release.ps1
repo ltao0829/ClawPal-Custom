@@ -11,7 +11,8 @@ New-Item -ItemType Directory -Path $dist -Force | Out-Null
 # Themes moved display settings to schema 7 in 0.11.0; older companions cannot read them.
 # The same holds for schema 10 (cased looks) in 0.14.0 and schema 12 (hidden frame) in 0.15.0.
 # 0.16.0: display settings schema 14 names apps by key; older PC apps cannot read it.
-$minCompanion=if([version]$default.Version -ge [version]'0.16.0'){'0.16.0'}elseif([version]$default.Version -ge [version]'0.15.0'){'0.15.0'}elseif([version]$default.Version -ge [version]'0.14.0'){'0.14.0'}elseif([version]$default.Version -ge [version]'0.13.0'){'0.13.0'}elseif([version]$default.Version -ge [version]'0.11.0'){'0.11.0'}elseif([version]$default.Version -ge [version]'0.10.0'){'0.10.0'}else{'0.9.0'}
+# 0.17.0: ClawPal-Custom derivative release (auto-return-home, 7d weather, NetEase/fullscreen lyrics, new crab states).
+$minCompanion=if([version]$default.Version -ge [version]'0.17.0'){'0.17.0'}elseif([version]$default.Version -ge [version]'0.16.0'){'0.16.0'}elseif([version]$default.Version -ge [version]'0.15.0'){'0.15.0'}elseif([version]$default.Version -ge [version]'0.14.0'){'0.14.0'}elseif([version]$default.Version -ge [version]'0.13.0'){'0.13.0'}elseif([version]$default.Version -ge [version]'0.11.0'){'0.11.0'}elseif([version]$default.Version -ge [version]'0.10.0'){'0.10.0'}else{'0.9.0'}
 $releases=@()
 $flashMb=if($env:CLAWPAL_FLASH_MB){[int]$env:CLAWPAL_FLASH_MB}else{0}
 if($env:CLAWPAL_FLASH_MB -and $flashMb -le 0){throw 'CLAWPAL_FLASH_MB must be a positive integer'}

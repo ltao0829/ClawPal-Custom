@@ -424,8 +424,9 @@ internal sealed class SetupForm : ClawWindow
                     config.PairValue(res.Token, res.DeviceId);
                     config.LastAddress = res.Address;
                     config.SetupComplete = true;
+                    config.Paused = false;
                     config.Save();
-                    connection.SetPaused(false);
+                    connection.Reconnect();
                     status.Text = "无线配对成功，正在连接...";
                     crab.State = "happy";
                     OpenSettings?.Invoke();

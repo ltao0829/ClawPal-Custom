@@ -62,6 +62,16 @@ internal sealed class MediaApp : DisplayApp
         o.Add(automatic, 2);
         o.Add(AppOptions.Note(L.Text("lyrics_auto_open_note")), 14);
         o.Add(AppOptions.Column(AppOptions.Caption(L.Text("lyrics_font_size")), fontSizeBox, AppOptions.Note(L.Text("lyrics_font_size_note"))), 14);
-        o.Add(AppOptions.Column(AppOptions.Caption(L.Text("lyrics_timing")), timing, AppOptions.Note(L.Text("lyrics_timing_note"))));
+        o.Add(AppOptions.Column(AppOptions.Caption(L.Text("lyrics_timing")), timing, AppOptions.Note(L.Text("lyrics_timing_note"))), 10);
+        if (!o.Preview)
+        {
+            bool ready = o.Connection.MediaHasRealTimeline;
+            string smtc = ready
+                ? L.Text("smtc_timeline_ready", string.IsNullOrEmpty(o.Connection.MediaSource) ? "Player" : o.Connection.MediaSource)
+                : L.Text("smtc_timeline_missing_ncm");
+            var note = AppOptions.Note(smtc);
+            note.ForeColor = ready ? ClawTheme.Muted : ClawTheme.Warning;
+            o.Add(note);
+        }
     }
 }

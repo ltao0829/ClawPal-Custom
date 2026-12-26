@@ -103,7 +103,14 @@ internal sealed class AudioMixer
         return new(MixerContract.Limit(channels, active));
     }
 
-    public MusicControlResult Execute(DeviceControl command) => CoreAudio.Run(() => ExecuteNow(command));
+    public MusicControlResult Execute(DeviceControl command)
+    {
+        try { return CoreAudio.Run(() => ExecuteNow(command)); }
+        catch (Exception error) when (error is COMException or InvalidCastException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            return new(command.Id, false, "unavailable");
+        }
+    }
     private MusicControlResult ExecuteNow(DeviceControl command)
     {
         bool ok;

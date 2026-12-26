@@ -41,6 +41,7 @@ public sealed class MediaSessions
     private string watchedId = "";
     public MusicStats Snapshot => Volatile.Read(ref snapshot);
     public AlbumCover? Cover => Volatile.Read(ref cover);
+    public bool HasRealTimeline { get; private set; }
     // Null while nothing is playing or paused in a Windows media session.
     public PlaybackReport? Playback => Volatile.Read(ref playback);
     // Raised after a refresh that found a new track, a play or pause, or a jump in position.
@@ -62,6 +63,7 @@ public sealed class MediaSessions
                 providerStatus = failure;
                 manager = null;
                 Volatile.Write(ref snapshot, Empty(false));
+                Watch(null);
                 SetPlayback(null);
             }
             // Once a second, or sooner when the player says something changed; never more than
@@ -75,8 +77,8 @@ public sealed class MediaSessions
     private void OnSessionChanged<T>(GlobalSystemMediaTransportControlsSession sender, T args) => Signal();
     private void Watch(GlobalSystemMediaTransportControlsSession? session)
     {
+        if (ReferenceEquals(watched, session) && session is not null) return;
         string id = session?.SourceAppUserModelId ?? "";
-        if (id == watchedId && session is not null) return;
         try
         {
             if (watched is not null)
@@ -140,6 +142,14 @@ public sealed class MediaSessions
                 var media = await session.TryGetMediaPropertiesAsync().AsTask(timeout.Token);
                 var playback = session.GetPlaybackInfo();
                 var timeline = session.GetTimelineProperties();
+                if (playback is null || playback.Controls is null || timeline is null)
+                {
+                    providerStatus = "Windows media data unavailable.";
+                    Volatile.Write(ref snapshot, Empty(false));
+                    Watch(null);
+                    SetPlayback(null);
+                    return Snapshot;
+                }
                 var playing = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
                 string rawTitle = MusicContract.LimitText(media?.Title, 191);
                 string rawArtist = MusicContract.LimitText(media?.Artist, 127);
@@ -149,9 +159,14 @@ public sealed class MediaSessions
                 var rate = playback.PlaybackRate ?? 1;
                 if (!double.IsFinite(rate) || rate <= 0) rate = 1;
                 bool hasTimeline = HasTimeline(timeline);
+                var genres = media?.Genres;
+                long genreSongId = MusicContract.ParseNetEaseGenreSongId(genres);
+                bool isNetEase = MusicContract.IsNetEaseSession(appId, genres);
                 long netEaseSongId = 0, netEaseDurMs = 0;
-                if (appId.Contains("cloudmusic", StringComparison.OrdinalIgnoreCase))
+                if (isNetEase && (genreSongId <= 0 || !hasTimeline))
                     (netEaseSongId, netEaseDurMs) = netEaseDurations.Find(rawTitle, rawArtist);
+                long effectiveSongId = genreSongId > 0 ? genreSongId : netEaseSongId;
+                HasRealTimeline = hasTimeline;
                 long durationMs, reportedMs;
                 DateTimeOffset reportedAt;
                 double position;
@@ -181,7 +196,7 @@ public sealed class MediaSessions
                 var canPlayPause = controls.IsPlayPauseToggleEnabled || (playing ? controls.IsPauseEnabled : controls.IsPlayEnabled);
                 var shuffle = playback.IsShuffleActive;
                 var repeat = playback.AutoRepeatMode;
-                audioProcess = MusicContract.ProcessName(appId);
+                audioProcess = MusicContract.ProcessName(appId, genres);
                 var volume = audioProcess is null ? default : AppAudio.Read(audioProcess);
                 await ArtAsync(media, timeout.Token);
                 string shownTitle = MusicContract.LimitText(DisplayGlyphs.FitForDisplay(rawTitle), 191);
@@ -194,10 +209,10 @@ public sealed class MediaSessions
                     CanRepeat: controls.IsRepeatEnabled && repeat.HasValue, Repeat: Math.Clamp((int)(repeat ?? MediaPlaybackAutoRepeatMode.None), 0, 2),
                     CanSeek: canSeek,
                     CanVolume: volume.Available, Volume: volume.Volume, Muted: volume.Muted,
-                    ArtColor: artColor, Source: MusicContract.SourceName(appId), ArtId: Cover?.Id ?? 0);
+                    ArtColor: artColor, Source: MusicContract.SourceName(appId, genres), ArtId: Cover?.Id ?? 0);
                 providerStatus = "Windows media session available: " + sampled.Source;
                 Volatile.Write(ref snapshot, sampled);
-                SetPlayback(new PlaybackReport(rawTitle, rawArtist, rawAlbum, durationMs, reportedMs, reportedAt, playing, rate, netEaseSongId));
+                SetPlayback(new PlaybackReport(rawTitle, rawArtist, rawAlbum, durationMs, reportedMs, reportedAt, playing, rate, effectiveSongId));
                 return sampled;
             }
             finally { mediaGate.Release(); }
@@ -208,6 +223,7 @@ public sealed class MediaSessions
             manager = null;
             providerStatus = "Windows media data unavailable: " + error.GetType().Name;
             Volatile.Write(ref snapshot, Empty(false));
+            Watch(null);
             SetPlayback(null);
             return Snapshot;
         }
@@ -231,7 +247,8 @@ public sealed class MediaSessions
                 var session = await FindSessionAsync(timeout.Token);
                 if (session is null) return new(command.Id, false, "unavailable");
                 var playback = session.GetPlaybackInfo();
-                var controls = playback.Controls;
+                var controls = playback?.Controls;
+                if (playback is null || controls is null) return new(command.Id, false, "unavailable");
                 bool ok;
                 switch (command.Action)
                 {
@@ -271,9 +288,13 @@ public sealed class MediaSessions
                         break;
                     case "seek":
                         var timeline = session.GetTimelineProperties();
-                        if (!(controls.IsPlaybackPositionEnabled || timeline.MaxSeekTime > timeline.MinSeekTime) || timeline.EndTime <= timeline.StartTime) return new(command.Id, false, "unsupported");
+                        if (timeline is null || !(controls.IsPlaybackPositionEnabled || timeline.MaxSeekTime > timeline.MinSeekTime) || timeline.EndTime <= timeline.StartTime) return new(command.Id, false, "unsupported");
+                        var minPos = timeline.MaxSeekTime > timeline.MinSeekTime ? timeline.MinSeekTime : timeline.StartTime;
+                        var maxPos = timeline.MaxSeekTime > timeline.MinSeekTime ? timeline.MaxSeekTime : timeline.EndTime;
                         var target = timeline.StartTime + TimeSpan.FromSeconds(command.Value);
-                        ok = await session.TryChangePlaybackPositionAsync((target < timeline.EndTime ? target : timeline.EndTime).Ticks).AsTask(timeout.Token);
+                        if (target < minPos) target = minPos;
+                        if (target > maxPos) target = maxPos;
+                        ok = await session.TryChangePlaybackPositionAsync(target.Ticks).AsTask(timeout.Token);
                         if (ok) Signal();
                         break;
                     default: return new(command.Id, false, "unsupported");
@@ -334,14 +355,23 @@ public sealed class MediaSessions
         var sessions = manager.GetSessions().ToArray();
         if (sessions.Length == 0) return null;
         var current = manager.GetCurrentSession();
-        static bool Playing(GlobalSystemMediaTransportControlsSession value) =>
-            value.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-        static bool SessionHasTimeline(GlobalSystemMediaTransportControlsSession value) =>
-            HasTimeline(value.GetTimelineProperties());
+        static bool Playing(GlobalSystemMediaTransportControlsSession value)
+        {
+            try { return value.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+            catch (Exception error) when (error is COMException or InvalidOperationException) { return false; }
+        }
+        static bool SessionHasTimeline(GlobalSystemMediaTransportControlsSession value)
+        {
+            try { return value.GetTimelineProperties() is { } tl && HasTimeline(tl); }
+            catch (Exception error) when (error is COMException or InvalidOperationException) { return false; }
+        }
         if (current is not null && Playing(current) && SessionHasTimeline(current)) return current;
         return sessions.FirstOrDefault(s => Playing(s) && SessionHasTimeline(s))
             ?? (current is not null && Playing(current) ? current : null)
-            ?? sessions.FirstOrDefault(Playing) ?? current ?? sessions[0];
+            ?? sessions.FirstOrDefault(Playing)
+            ?? (current is not null && SessionHasTimeline(current) ? current : null)
+            ?? sessions.FirstOrDefault(SessionHasTimeline)
+            ?? current ?? sessions[0];
     }
 }
 
@@ -424,8 +454,12 @@ internal sealed class NetEaseDurationLookup
             var info = new FileInfo(path);
             if (info.Length == 0 || info.Length > 8_388_608) return;
             if (info.LastWriteTimeUtc == lastWriteUtc && entries.Length > 0) return;
+            string raw;
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var sr = new StreamReader(fs, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
+                raw = sr.ReadToEnd();
+            using var doc = System.Text.Json.JsonDocument.Parse(raw);
             lastWriteUtc = info.LastWriteTimeUtc;
-            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path, System.Text.Encoding.UTF8));
             if (!doc.RootElement.TryGetProperty("list", out var list) || list.ValueKind != System.Text.Json.JsonValueKind.Array) return;
             var parsed = new List<(long, string, string, string, string, long)>();
             foreach (var item in list.EnumerateArray())
@@ -491,12 +525,22 @@ public sealed class MusicControlQueue
         await foreach (var command in queue.Reader.ReadAllAsync(cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var outcome = command.Action == "focus" ? focus(command) :
-                command.Action == "shortcut" ? (shortcut is null ? new(command.Id, false, "unsupported") : await shortcut(command, cancellationToken)) :
-                command.Action is "mixer_volume" or "mixer_mute" ? (mixer is null ? new(command.Id, false, "unsupported") : mixer(command)) :
-                command.Action is "pin_remove" or "pin_clear" ? (pins is null ? new(command.Id, false, "unsupported") : pins(command)) :
-                command.Action is "lyrics_offset" or "lyrics_bilingual" or "standby_next" or "pet_rested" ? (extra is null ? new(command.Id, false, "unsupported") : extra(command)) :
-                await media.ExecuteAsync(command, cancellationToken);
+            MusicControlResult outcome;
+            try
+            {
+                outcome = command.Action == "focus" ? focus(command) :
+                    command.Action == "shortcut" ? (shortcut is null ? new(command.Id, false, "unsupported") : await shortcut(command, cancellationToken)) :
+                    command.Action is "mixer_volume" or "mixer_mute" ? (mixer is null ? new(command.Id, false, "unsupported") : mixer(command)) :
+                    command.Action is "pin_remove" or "pin_clear" ? (pins is null ? new(command.Id, false, "unsupported") : pins(command)) :
+                    command.Action is "lyrics_offset" or "lyrics_bilingual" or "standby_next" or "pet_rested" ? (extra is null ? new(command.Id, false, "unsupported") : extra(command)) :
+                    await media.ExecuteAsync(command, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception error)
+            {
+                Log.Write("Control failed: " + error.GetType().Name);
+                outcome = new(command.Id, false, "failed");
+            }
             cancellationToken.ThrowIfCancellationRequested();
             SetResult(outcome);
         }
